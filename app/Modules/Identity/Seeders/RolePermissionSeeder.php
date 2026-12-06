@@ -49,6 +49,7 @@ final class RolePermissionSeeder extends Seeder
             PermissionCode::AdminUsersManage,
             PermissionCode::AdminRolesManage,
             PermissionCode::AdminAuditRead,
+            PermissionCode::AdminCatalogManage,
         ],
     ];
 
