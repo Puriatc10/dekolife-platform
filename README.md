@@ -51,7 +51,7 @@ app/
   Shared/                  # Money, Jalali dates, audit trait — no business rules
 docker/                    # php-fpm image, nginx vhost
 docs/                      # the documentation baseline (start at docs/README.md)
-input/contract/            # the signed contract PDF (private repository only)
+input/contract/            # local slot for the contract PDF — not tracked (contract-source.md §1.1)
 scripts/                   # dev-up, check (lint + static analysis + tests + build)
 tests/                     # Pest tests; feature tests require MySQL
 ```
