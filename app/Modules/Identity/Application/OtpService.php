@@ -33,13 +33,44 @@ final class OtpService
         $mobile = $this->normaliseMobile($mobile);
         $this->assertNotThrottled($mobile, $purpose);
 
+        return $this->emit($mobile, $purpose, $payload, deliver: true);
+    }
+
+    /**
+     * The mobile login code.
+     *
+     * The API endpoint owns the rate limit for this purpose: it applies one to every number,
+     * registered or not, because a limit that only fires for registered numbers is itself an
+     * enumeration oracle. For the same reason the code is generated and hashed even when no
+     * account exists — `$accountExists` decides only whether the row is stored and the SMS
+     * sent, not how much work the request does.
+     */
+    public function sendLoginCode(string $mobile, bool $accountExists): ?string
+    {
+        return $this->emit($this->normaliseMobile($mobile), 'api_login', [], deliver: $accountExists);
+    }
+
+    /**
+     * Generate a code and, when asked, store and deliver it. The hashing happens either way:
+     * it is the expensive part of issuing, and skipping it for unknown numbers would make the
+     * endpoint answer measurably faster for them.
+     *
+     * @param  array<string, mixed>  $payload
+     */
+    private function emit(string $mobile, string $purpose, array $payload, bool $deliver): ?string
+    {
         $length = (int) config('sms.otp.length', 6);
         $code = str_pad((string) random_int(0, (10 ** $length) - 1), $length, '0', STR_PAD_LEFT);
+        $hash = Hash::make($code);
+
+        if (! $deliver) {
+            return null;
+        }
 
         DB::table('iam_otp_codes')->insert([
             'mobile' => $mobile,
             'purpose' => $purpose,
-            'code_hash' => Hash::make($code),
+            'code_hash' => $hash,
             'payload' => $payload === [] ? null : json_encode($payload, JSON_UNESCAPED_UNICODE),
             'attempts' => 0,
             'expires_at' => now()->addSeconds((int) config('sms.otp.ttl_seconds', 300)),

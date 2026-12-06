@@ -12,6 +12,7 @@ use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -35,6 +36,13 @@ final class AuthTokenController
      * @var array<int, string>
      */
     public const DEFAULT_ABILITIES = ['identity:read'];
+
+    /** One wording for both branches of /auth/otp; never a code, never a variant. */
+    private const OTP_RESPONSE_MESSAGE = 'اگر این شماره ثبت شده باشد، کد ورود پیامک شد.';
+
+    private const OTP_PER_MINUTE = 1;
+
+    private const OTP_PER_DAY = 10;
 
     public function __construct(
         private readonly OtpService $otp,
@@ -101,20 +109,54 @@ final class AuthTokenController
             throw ValidationException::withMessages(['mobile' => 'شماره موبایل معتبر نیست.']);
         }
 
-        $code = null;
+        // One limiter for every number, registered or not. A limit driven by stored codes
+        // would fire only for numbers that have accounts — an enumeration oracle by itself.
+        $retryAfter = $this->throttledFor($mobile);
 
-        if (User::query()->where('mobile', $mobile)->where('is_active', true)->exists()) {
-            try {
-                $code = $this->otp->issue($mobile, 'api_login');
-            } catch (OtpException $e) {
-                throw ValidationException::withMessages(['mobile' => $e->messageFa()]);
-            }
+        if ($retryAfter !== null) {
+            return response()->json(['message' => self::OTP_RESPONSE_MESSAGE], 429)
+                ->header('Retry-After', (string) $retryAfter);
         }
 
-        return response()->json(array_filter([
-            'message' => 'اگر این شماره ثبت شده باشد، کد ورود پیامک شد.',
-            'debug_code' => $code,
-        ], static fn ($v): bool => $v !== null));
+        $accountExists = User::query()
+            ->where('mobile', $mobile)
+            ->where('is_active', true)
+            ->exists();
+
+        $this->otp->sendLoginCode($mobile, $accountExists);
+
+        // Identical status, headers and body for both branches, and never the code itself
+        // (not even in local): a body that sometimes carries `debug_code` is a giveaway.
+        return response()->json(['message' => self::OTP_RESPONSE_MESSAGE]);
+    }
+
+    /**
+     * The per-number request budget: one a minute, ten a day. Returns the seconds the caller
+     * must wait when the budget is spent, and records the request otherwise.
+     */
+    private function throttledFor(string $mobile): ?int
+    {
+        $minuteKey = 'api-login-otp|'.$mobile;
+        $dayKey = 'api-login-otp-day|'.$mobile;
+
+        $wait = 0;
+
+        if (RateLimiter::tooManyAttempts($minuteKey, self::OTP_PER_MINUTE)) {
+            $wait = max($wait, RateLimiter::availableIn($minuteKey));
+        }
+
+        if (RateLimiter::tooManyAttempts($dayKey, self::OTP_PER_DAY)) {
+            $wait = max($wait, RateLimiter::availableIn($dayKey));
+        }
+
+        if ($wait > 0) {
+            return $wait;
+        }
+
+        RateLimiter::hit($minuteKey, 60);
+        RateLimiter::hit($dayKey, 86_400);
+
+        return null;
     }
 
     public function destroy(Request $request): JsonResponse
