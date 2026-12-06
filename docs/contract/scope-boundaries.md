@@ -197,6 +197,13 @@ Each item keeps its ID, its contract basis, its reason and a roadmap slot. Defer
 | **Reversal cost** | Low-to-medium: a native client is additive if the API and notifications were kept client-agnostic. It becomes expensive only if business logic leaks into Blade views |
 | **Reversal trigger** | Owner asks for store release, or the web product passes acceptance and the remaining contract months are available |
 
+**Appendix 8 disposition (2026-12-06).** پیوست ۸ asks for an Android APK, an iOS build and store-release preparation. That is two obligations with two homes, and neither is a silent drop:
+
+1. **In scope, delivered as a PWA.** The clause that names a web-technical route — «نسخهٔ PWA» and "installable on Android and iOS" (پیوست ۸ بند ۳) — is satisfied by this codebase: manifest, service worker, icons and mobile-first layouts, scheduled with the PWA work in §3.3. A PWA is installed on both platforms from the same URL, so the installation requirement is met without a store.
+2. **Tracked open item.** The native APK artefact, the iOS build and the store submission packages remain `RB-MOB-01` above — deferred with an id, a reason and a reversal trigger — and the Play/App Store developer accounts are the client's (§5). If the owner asks for a store release, the reversal trigger fires and the work enters through the §6 addendum, not through an undocumented build.
+
+Acceptance review of پیوست ۸ must therefore read: PWA in scope (delivers the installable-client clause), native store artefacts `RB-MOB-01` open, nothing omitted without a record.
+
 ### 3.2 Two gateways in one transaction — `RB-PAY-01`
 
 | | |
@@ -279,7 +286,7 @@ Engineering rule that follows: a feature request that is not in the appendices b
 | # | Conflict | Where | Resolution |
 |---|---|---|---|
 | 1 | Contract requires 12 gateways + two in one transaction; baseline ships one active gateway | page 5 / پیوست ۱ بند ۵ vs canonical §5 | `AMB-PAY-001`; `RB-PAY-01`; addendum or written waiver |
-| 2 | Contract requires APK + iOS + store prep; mission is web-only | page 9–10 / پیوست ۸ vs canonical §0.2 | `RB-MOB-01`; PWA in scope; deferral documented |
+| 2 | Contract requires APK + iOS + store prep; mission is web-only | page 9–10 / پیوست ۸ vs canonical §0.2 | `RB-MOB-01`; PWA in scope; appendix 8 is either delivered by the installable PWA or carried as the `RB-MOB-01` open item (§3.1 disposition) — no clause is dropped without a record |
 | 3 | Contract's subject is one 90-day delivery of everything; mission is phased | page 1–2 vs canonical §0 | `AMB-CTR-004`; phases in [`../delivery/phases-and-milestones.md`](../delivery/phases-and-milestones.md) |
 | 4 | Article 1 forbids omitting *any* appendix clause; the plan defers several | page 1 / ماده ۱ | Deferral ≠ omission only if written; tracked as contractual risk, not as done |
 | 5 | Every appendix says «اپلیکیشن» while the deliverable is a website | page 5–11 | Read as "the product, multi-client"; web first, native later (`AMB-CTR-001`) |

@@ -2,7 +2,7 @@
 
 **Purpose:** The single living status record for the mission: current phase, requirement counts, open PRs, CI state, decisions and blockers. It is updated **after every cycle** (at minimum weekly, and at every phase gate) and is the source for the contractual weekly progress report (`ماده ۳`; `ماده ۴` بند ۱).
 **Audience:** Orchestrator, all agents, reviewer, delivery lead.
-**Status:** Live document — last updated **2026-11-25** (Phase 1 complete: OTP registration and recovery, SMS-confirmed profile edit, store/supplier approval, national-id duplicate detection, Sanctum tokens; cycle 3).
+**Status:** Live document — last updated **2026-12-06** (Phase 1 hardening: API-token/admin separation, 2FA throttling and lockout, TOTP replay protection, enumeration-safe OTP request, atomic OTP attempts, locked merchant approval, trusted proxies; cycle 4).
 **Source:** Phase plan and durations from `phases-and-milestones.md`; requirement baseline enumerated from contract appendices 1–13 and articles 1–16 (`docs/contract/contract-extracted-text.txt`).
 
 > **Update discipline.** Every cycle appends a row to §7, refreshes §2–§5 in place, and never rewrites history: superseded numbers are struck through or moved into §7 with a reason. A cycle with no code merged but with review activity is still a cycle and must be logged.
@@ -188,6 +188,22 @@ Phase 0 exit criterion: first green run on `main` for the skeleton. Until then n
 - **Tests:** **62 passed / 216 assertions** (was 41). New: registration happy path + duplicate + Persian digits, three-attempt burn, 60-second resend throttle, reset flow and its non-enumerable answer, mobile change gated by the code, duplicate mobile refusal, national-id duplicate/invalid checksum, merchant submit→approve→role→panel, rejection reason, resubmission idempotency, token issue/otp-token/401/logout revocation.
 - **Gates:** `Pint` 92 files PASS, `PHPStan` L6 no errors, `Pest` 62 passed, `preview:capture` 15/15 pages 200.
 - **Decisions made:** OTP delivery uses the `log`/`fake` driver until the client picks a provider (DEC-036) — the code is returned to the browser *only* in `local` with `app.debug` on, which is the demo path, and never in testing or production. `users.email` became nullable (a customer registers with a mobile, not an email). Approval grants the role but does not switch the active role, so the store panel opens on the next role switch — consistent with the one-active-role rule rather than silently overriding it.
+- **Next cycle:** Phase 2 — Merchants (marketer visit form, images/geo, QR attribution), Catalog, Pricing, Inventory.
+
+### Cycle 4 — 2026-12-06 (Phase 1 hardening) — identity/admin/API audit fixes
+
+- **Delivered (code, tested)** — nine findings from the Phase 1 re-audit, each with a regression test:
+  - **API tokens vs admin** (`/auth/token`, `/auth/otp-token`): an admin account is refused a token with `403 admin_token_forbidden`, because the mandatory second factor (پیوست ۱ بند ۷) is session-bound and a bearer token would bypass it; `must_change_password` blocks issuing (`password_change_required`); tokens carry the minimal `identity:read` ability instead of `*`. Decision recorded in ADR-0009.
+  - **2FA challenge**: five attempts a minute per account+IP and a fifteen-minute lockout after five failures; `admin.2fa.locked` / `admin.2fa.blocked` audit rows, and a *correct* code is refused while the lock holds.
+  - **TOTP replay** (پیوست ۱ بند ۷): the accepted time-step is stored (`users.two_factor_last_used_step`) and a reused code is refused and audited; the enrolment secret and otpauth URI are rendered only until `two_factor_confirmed_at`.
+  - **OTP request enumeration**: one throttle for registered and unknown numbers, identical status/body for both including the 429, code generated and hashed on both paths so timing stays comparable, and `debug_code` removed from the API response.
+  - **Trusted proxies**: `TRUSTED_PROXIES` (IPs, CIDRs or `*`) parsed in `config/trustedproxy.php`, applied by `TrustConfiguredProxies` registered in `bootstrap/app.php`, documented in `docs/operations/trusted-proxies.md`.
+  - **OTP verification**: the attempts check and increment and the consumption are atomic (transaction + `lockForUpdate` + conditional update); failures are returned, not thrown, inside the transaction so the recorded attempt is not rolled back.
+  - **Merchant approval**: `approve()`/`reject()` re-check the status under `lockForUpdate`, so a second racing decision is refused instead of overwriting the first and double-auditing.
+  - **Documentation**: README status table reflects the delivered Phase 1 areas; `scope-boundaries.md` records appendix 8 as PWA-in-scope (`§3.3`) or `RB-MOB-01` open item.
+  - **Repository hygiene**: the contract PDF is no longer tracked and is ignored (`input/contract/*.pdf`).
+- **Tests:** **86 passed / 333 assertions** (was 62 / 216). New: admin token refusal on both endpoints, forced-password-change refusal, minimal abilities, 2FA throttle/lockout/counter-reset, TOTP replay and next-step acceptance, secret visibility, enumeration and throttle parity, timing smoke check, OTP attempt/consume semantics, racing approvals, trusted-proxy behaviour.
+- **Gates:** `composer validate` PASS, `Pint` PASS, `PHPStan` L6 no errors, `Pest` 86 passed, `npm run build` PASS.
 - **Next cycle:** Phase 2 — Merchants (marketer visit form, images/geo, QR attribution), Catalog, Pricing, Inventory.
 
 ---
