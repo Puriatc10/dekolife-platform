@@ -2,7 +2,7 @@
 
 **Purpose:** The single living status record for the mission: current phase, requirement counts, open PRs, CI state, decisions and blockers. It is updated **after every cycle** (at minimum weekly, and at every phase gate) and is the source for the contractual weekly progress report (`ماده ۳`; `ماده ۴` بند ۱).
 **Audience:** Orchestrator, all agents, reviewer, delivery lead.
-**Status:** Live document — last updated **2026-12-06** (Phase 1 hardening: API-token/admin separation, 2FA throttling and lockout, TOTP replay protection, enumeration-safe OTP request, atomic OTP attempts, locked merchant approval, trusted proxies; cycle 4).
+**Status:** Live document — last updated **2026-12-06** (Phase 2 catalog slice: categories/brands/products, category attributes, per-level pricing, inventory + movement log, supplier/admin CRUD, public listing/product/compare, CSV import; cycle 5).
 **Source:** Phase plan and durations from `phases-and-milestones.md`; requirement baseline enumerated from contract appendices 1–13 and articles 1–16 (`docs/contract/contract-extracted-text.txt`).
 
 > **Update discipline.** Every cycle appends a row to §7, refreshes §2–§5 in place, and never rewrites history: superseded numbers are struck through or moved into §7 with a reason. A cycle with no code merged but with review activity is still a cycle and must be logged.
@@ -13,14 +13,14 @@
 
 | Field | Value |
 |---|---|
-| Current phase | **Phase 1 complete and hardened (identity, admin, API); Phase 2 catalog starting** |
+| Current phase | **Phase 2 in progress — catalog slice delivered (catalog, pricing, inventory); commerce and finance not started** |
 | Phase start | 2026-11-25 · Phase 1 gate passed 2026-12-06 |
 | Overall status | **On plan for the phase; 17 calendar days over the contract window at completion (see §6)** |
-| Next gate | M1 — Phase 2 catalog review (requirements traceability, ADRs, tests) |
+| Next gate | M2 — Phase 2 continuation review (store workflows on the catalog) |
 | Contract window | 90 calendar days from contract date + receipt of complete content (`ماده ۳`) |
 | Projected completion | 107 calendar days after kickoff → **+17 days vs contract** |
 | Extension request (M1 mitigation) | **not yet filed** — due by day 14, owner: delivery lead |
-| Active engineering streams | **1 of 6 delivered** (identity/admin/API — §7 cycles 2–4); catalog (Phase 2) next |
+| Active engineering streams | **2 of 6** — identity/admin/API delivered (§7 cycles 2–4); catalog slice delivered (cycle 5) |
 
 ---
 
@@ -208,6 +208,19 @@ Phase 0 exit criterion: first green run on `main` for the skeleton. Until then n
 - **Tests:** **86 passed / 333 assertions** (was 62 / 216). New: admin token refusal on both endpoints, forced-password-change refusal, minimal abilities, 2FA throttle/lockout/counter-reset, TOTP replay and next-step acceptance, secret visibility, enumeration and throttle parity, timing smoke check, OTP attempt/consume semantics, racing approvals, trusted-proxy behaviour.
 - **Gates:** `composer validate` PASS, `Pint` PASS, `PHPStan` L6 no errors, `Pest` 86 passed, `npm run build` PASS.
 - **Next cycle:** Phase 2 — Merchants (marketer visit form, images/geo, QR attribution), Catalog, Pricing, Inventory.
+
+### Cycle 5 — 2026-12-06 (Phase 2, catalog slice) — catalog, per-level pricing, inventory, import
+
+- **Delivered (code, tested):**
+  - **Catalog core** (`cat_`): category tree (adjacency + materialised `path`, depth ≤ 3, slug history that redirects a renamed URL, deletion refused while children or products exist), brands, products (short/full description, status, rating columns for the Phase 7 reviews, SKU/slug natural keys), media (image or video with poster), technical specs, variants.
+  - **Attributes** (ADR-0010): `cat_attributes` + typed `cat_product_attribute_values` with `(attribute_id, value_num|value_text|value_bool)` indexes. Filterable attributes are EAV so the admin adds a product type and its filters with no deployment; display-only specs stay key/value.
+  - **Pricing** (ADR-0011): `pri_product_prices` per level with integer Toman and whole-percent discount; `PriceResolver` resolves the session's active role (consumer for a guest), falls back to the default level and flags it, and loads only the viewer's row — the consumer HTML/JSON never contains a partner amount.
+  - **Inventory** (`stk_`): warehouses, stock per product/variant/warehouse with unsigned `on_hand`/`reserved` and a generated key for DB-enforced uniqueness, and an append-only movement log; `StockService` sets absolute balances (no movement when the value is unchanged) and refuses negatives.
+  - **Surfaces:** public listing (price/brand/stock/rating/discounted + category attributes, sort, search, pagination, shareable URL), product page (gallery, video, specs, attributes, related), compare of up to five products on their shared attributes, JSON API (`/api/v1/catalog/products`), supplier panel CRUD + stock (owner-scoped: another supplier's id is 404), admin CRUD for categories, attributes, brands and products.
+  - **Import** (`catalog:import`): one CSV for categories, brands and sample products; upsert by slug/SKU; stock set, not added; `--dry-run` runs the real import inside a transaction that is rolled back.
+- **Tests:** **132 passed / 496 assertions** (was 86/333). New: partner-price visibility (HTML, JSON, active role, fallback, discount rounding), supplier isolation on read/update/archive/stock, the five filters alone and combined, attribute ranges, compare limits and alignment, a listing query-count gate (3 vs 12 cards cost the same), stock edge cases (negative refused, reserved, per-variant), import idempotency and dry-run, admin tree depth and deletion guards.
+- **Counters:** Phase 2 is **not** closed (MER/CAT/PRI/STK is 52 work items and commerce is untouched), so §2's delivered count stays 58 — the catalog slice is reported here, not credited.
+- **Next cycle:** Phase 2 continuation — store workflows on top of the catalog, then Phase 3 (cart, orders, shipping).
 
 ---
 

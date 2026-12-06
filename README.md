@@ -19,7 +19,8 @@ Tailwind CSS 4 (Vite), container-first, MySQL-in-CI.
 | Phase 1 — identity: mobile-OTP registration and recovery, forced password change, SMS-confirmed mobile change, national-id de-duplication | implemented and tested |
 | Phase 1 — admin: separate panel, TOTP second factor with replay protection, 2FA throttling and lockout, chained audit trail, store/supplier approval | implemented and tested |
 | Phase 1 — API: Sanctum tokens for the mobile client (admin accounts refused, least-privilege abilities), enumeration-safe OTP request | implemented and tested |
-| Phase 2+ — catalog, commerce, finance, marketing, loyalty, extensions | not started |
+| Phase 2 — catalog: category tree, brands, products with gallery/specs, category attributes, per-level prices, inventory with a movement log, supplier and admin CRUD, public listing/product/compare, CSV import | implemented and tested (catalog slice; checkout, orders and finance are not started) |
+| Phase 2+ — commerce, finance, marketing, loyalty, extensions | not started |
 
 Progress is tracked in `docs/delivery/progress.md`. Phase 2 onward is not implemented; do not
 read this table as a feature list.
