@@ -29,6 +29,9 @@ services:
     environment:
       APP_ENV: local
       APP_DEBUG: "true"
+      # Local stack only: nginx is the only peer on the private bridge network. Production
+      # sets explicit proxy CIDRs — see docs/operations/trusted-proxies.md.
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-*}
       DB_CONNECTION: mysql
       DB_HOST: mysql
       DB_PORT: "3306"
