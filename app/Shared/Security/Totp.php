@@ -53,23 +53,35 @@ final readonly class Totp
      */
     public function verify(string $code, ?int $timestamp = null, int $window = 1): bool
     {
+        return $this->verifyStep($code, $timestamp, $window) !== null;
+    }
+
+    /**
+     * Verify a code and return the RFC 6238 time-step (the counter) it belongs to, or null.
+     *
+     * A caller that must refuse reuse stores the returned step: a code is valid for exactly
+     * one step, so a second submission of the same code would otherwise open a second
+     * session from a shoulder-surfed screen.
+     */
+    public function verifyStep(string $code, ?int $timestamp = null, int $window = 1): ?int
+    {
         $code = preg_replace('/\D/', '', $code) ?? '';
 
         if (strlen($code) !== $this->digits) {
-            return false;
+            return null;
         }
 
         $now = $timestamp ?? time();
 
         for ($drift = -$window; $drift <= $window; $drift++) {
-            $candidate = $this->code($now + ($drift * $this->period));
+            $counter = intdiv($now + ($drift * $this->period), $this->period);
 
-            if (hash_equals($candidate, $code)) {
-                return true;
+            if (hash_equals($this->code($counter * $this->period), $code)) {
+                return $counter;
             }
         }
 
-        return false;
+        return null;
     }
 
     /** A new random base32 secret suitable for an authenticator app. */

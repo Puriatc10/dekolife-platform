@@ -144,3 +144,59 @@ it('forgets the failure counter after a successful challenge', function (): void
     expect(RateLimiter::attempts('admin-2fa-lock|'.$this->admin->id.'|127.0.0.1'))->toBe(4);
     $this->assertDatabaseMissing('adm_audit_logs', ['event' => 'admin.2fa.locked']);
 });
+
+it('accepts a code once and refuses to reuse it', function (): void {
+    $now = now()->getTimestamp();
+    $code = (new Totp($this->secret))->code($now);
+    $expectedStep = intdiv($now, 30);
+
+    $this->actingAs($this->admin)
+        ->post('/admin/2fa', ['code' => $code])
+        ->assertRedirect(route('admin.dashboard'));
+
+    expect($this->admin->fresh()->two_factor_last_used_step)->toBe($expectedStep);
+
+    // A fresh session, the same 30-second code: this is the shoulder-surf replay.
+    $this->flushSession();
+
+    $this->actingAs($this->admin->fresh())
+        ->post('/admin/2fa', ['code' => $code])
+        ->assertRedirect(route('admin.2fa.show'))
+        ->assertSessionHasErrors('code');
+
+    expect(session('admin.2fa_verified'))->not->toBeTrue();
+
+    $this->assertDatabaseHas('adm_audit_logs', ['event' => 'admin.2fa.replayed']);
+});
+
+it('accepts the next time-step code after the previous one was used', function (): void {
+    $this->actingAs($this->admin)
+        ->post('/admin/2fa', ['code' => (new Totp($this->secret))->code(now()->getTimestamp())])
+        ->assertRedirect(route('admin.dashboard'));
+
+    $this->flushSession();
+    $this->travel(31)->seconds();
+
+    $this->actingAs($this->admin->fresh())
+        ->post('/admin/2fa', ['code' => (new Totp($this->secret))->code(now()->getTimestamp())])
+        ->assertRedirect(route('admin.dashboard'));
+});
+
+it('shows the enrolment secret only until the first code confirms it', function (): void {
+    $this->actingAs($this->admin)
+        ->get('/admin/2fa')
+        ->assertOk()
+        ->assertSee($this->secret);
+
+    $this->actingAs($this->admin)
+        ->post('/admin/2fa', ['code' => (new Totp($this->secret))->code(now()->getTimestamp())])
+        ->assertRedirect(route('admin.dashboard'));
+
+    $this->flushSession();
+
+    $this->actingAs($this->admin->fresh())
+        ->get('/admin/2fa')
+        ->assertOk()
+        ->assertDontSee($this->secret)
+        ->assertDontSee('otpauth://');
+});

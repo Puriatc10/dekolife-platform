@@ -38,7 +38,19 @@ final class TwoFactorController
 
     public function show(Request $request): View
     {
+        /** @var User $user */
         $user = $request->user();
+
+        // Enrolment material is shown exactly once: until the first code confirms the shared
+        // secret. After that the screen is a challenge only — a session (or a shoulder) must
+        // not be handed the secret again.
+        if ($user->two_factor_confirmed_at !== null) {
+            return view('admin::2fa', [
+                'provisioningUri' => null,
+                'secret' => null,
+                'verified' => true,
+            ]);
+        }
 
         $secret = $user->two_factor_secret === null
             ? null
@@ -56,7 +68,7 @@ final class TwoFactorController
         return view('admin::2fa', [
             'provisioningUri' => $totp->provisioningUri((string) $user->email, (string) config('app.brand.en')),
             'secret' => $secret,
-            'verified' => (bool) $user->two_factor_confirmed_at,
+            'verified' => false,
         ]);
     }
 
@@ -86,7 +98,11 @@ final class TwoFactorController
             return redirect()->route('admin.2fa.show')->withErrors(['code' => 'ابتدا ثبت‌نام دومرحله‌ای را کامل کنید.']);
         }
 
-        if (! (new Totp($secret))->verify((string) $request->input('code'))) {
+        $totp = new Totp($secret);
+        $now = now()->getTimestamp();
+        $step = $totp->verifyStep((string) $request->input('code'), $now);
+
+        if ($step === null) {
             $locked = $this->recordFailure($lockKey, 'admin.2fa.failed', $user);
 
             if ($locked) {
@@ -96,10 +112,28 @@ final class TwoFactorController
             return redirect()->route('admin.2fa.show')->withErrors(['code' => 'کد وارد‌شده معتبر نیست.']);
         }
 
+        // A code is valid for one time-step only. Reusing it (same step, or an older step that
+        // falls inside the drift window) must not open a second session.
+        if ($user->two_factor_last_used_step !== null && $step <= (int) $user->two_factor_last_used_step) {
+            $locked = $this->recordFailure($lockKey, 'admin.2fa.replayed', $user, ['step' => $step]);
+
+            if ($locked) {
+                return $this->locked($lockKey);
+            }
+
+            return redirect()->route('admin.2fa.show')->withErrors([
+                'code' => 'این کد پیش‌تر استفاده شده است؛ کد تازهٔ برنامه را وارد کنید.',
+            ]);
+        }
+
         RateLimiter::clear($lockKey);
 
         $request->session()->put(EnsureAdminTwoFactor::SESSION_KEY, true);
-        $user->forceFill(['two_factor_confirmed_at' => $user->two_factor_confirmed_at ?? now()])->save();
+
+        $user->forceFill([
+            'two_factor_confirmed_at' => $user->two_factor_confirmed_at ?? now(),
+            'two_factor_last_used_step' => $step,
+        ])->save();
 
         $this->audit->log('admin.2fa.verified', [], $user);
 

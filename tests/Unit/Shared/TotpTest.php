@@ -44,3 +44,12 @@ it('generates a usable random secret', function (): void {
     expect($secret)->toMatch('/^[A-Z2-7]+$/')
         ->and($totp->verify($totp->code()))->toBeTrue();
 });
+
+it('returns the time-step it matched, so a caller can refuse reuse', function () use ($totp): void {
+    $timestamp = 1_000_000_000;
+    $step = intdiv($timestamp, 30);
+
+    expect($totp->verifyStep($totp->code($timestamp), $timestamp))->toBe($step)
+        ->and($totp->verifyStep($totp->code($timestamp + 30), $timestamp))->toBe($step + 1)
+        ->and($totp->verifyStep('00000000', $timestamp))->toBeNull();
+});
