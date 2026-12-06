@@ -8,6 +8,7 @@ use App\Modules\Identity\Seeders\RolePermissionSeeder;
 use App\Shared\Security\Totp;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\RateLimiter;
 
 uses(RefreshDatabase::class);
 
@@ -71,4 +72,75 @@ it('invalidates the second factor on a fresh login', function (): void {
     $this->flushSession();
 
     $this->get('/admin')->assertRedirect(route('admin.2fa.show'));
+});
+
+/** A six-digit code that is not the current one, so the tests never depend on luck. */
+function wrongTotpCode(string $secret): string
+{
+    $valid = (new Totp($secret))->code();
+
+    return $valid === '000000' ? '111111' : '000000';
+}
+
+it('throttles the 2fa challenge to five attempts a minute per account and address', function (): void {
+    $wrong = wrongTotpCode($this->secret);
+
+    foreach (range(1, 5) as $attempt) {
+        $this->actingAs($this->admin)
+            ->post('/admin/2fa', ['code' => $wrong])
+            ->assertRedirect(route('admin.2fa.show'));
+    }
+
+    $this->actingAs($this->admin)
+        ->post('/admin/2fa', ['code' => $wrong])
+        ->assertStatus(429);
+
+    expect(session('admin.2fa_verified'))->not->toBeTrue();
+});
+
+it('locks the challenge after five failures, even once the per-minute throttle has passed', function (): void {
+    $wrong = wrongTotpCode($this->secret);
+
+    foreach (range(1, 5) as $attempt) {
+        $this->actingAs($this->admin)->post('/admin/2fa', ['code' => $wrong]);
+    }
+
+    $this->assertDatabaseHas('adm_audit_logs', ['event' => 'admin.2fa.locked']);
+
+    // The route throttle window expires after a minute; the lockout must not.
+    $this->travel(61)->seconds();
+
+    // Even the *correct* code is refused while the account is locked.
+    $this->actingAs($this->admin)
+        ->post('/admin/2fa', ['code' => (new Totp($this->secret))->code()])
+        ->assertRedirect(route('admin.2fa.show'))
+        ->assertSessionHasErrors('code');
+
+    expect(session('admin.2fa_verified'))->not->toBeTrue();
+
+    $this->assertDatabaseHas('adm_audit_logs', ['event' => 'admin.2fa.blocked']);
+});
+
+it('forgets the failure counter after a successful challenge', function (): void {
+    $wrong = wrongTotpCode($this->secret);
+
+    $this->actingAs($this->admin)->post('/admin/2fa', ['code' => $wrong]);
+    $this->actingAs($this->admin)->post('/admin/2fa', ['code' => $wrong]);
+
+    $this->actingAs($this->admin)
+        ->post('/admin/2fa', ['code' => (new Totp($this->secret))->code()])
+        ->assertRedirect(route('admin.dashboard'));
+
+    $this->flushSession();
+    $this->travel(61)->seconds();
+
+    // Four more failures must not reach the lock threshold: the counter started again at zero.
+    foreach (range(1, 4) as $attempt) {
+        $this->actingAs($this->admin)
+            ->post('/admin/2fa', ['code' => $wrong])
+            ->assertRedirect(route('admin.2fa.show'));
+    }
+
+    expect(RateLimiter::attempts('admin-2fa-lock|'.$this->admin->id.'|127.0.0.1'))->toBe(4);
+    $this->assertDatabaseMissing('adm_audit_logs', ['event' => 'admin.2fa.locked']);
 });
