@@ -13,15 +13,14 @@
 
 | Field | Value |
 |---|---|
-| Current phase | **Phase 0 complete — documentation baseline published; Phase 1 foundation landed** |
-| Phase start | 2026-11-25 |
-| Phase elapsed | 1 of 4 planned working days |
+| Current phase | **Phase 1 complete and hardened (identity, admin, API); Phase 2 catalog starting** |
+| Phase start | 2026-11-25 · Phase 1 gate passed 2026-12-06 |
 | Overall status | **On plan for the phase; 17 calendar days over the contract window at completion (see §6)** |
-| Next gate | M0 kickoff & baseline (planned day 7) — docs ready for review |
+| Next gate | M1 — Phase 2 catalog review (requirements traceability, ADRs, tests) |
 | Contract window | 90 calendar days from contract date + receipt of complete content (`ماده ۳`) |
 | Projected completion | 107 calendar days after kickoff → **+17 days vs contract** |
 | Extension request (M1 mitigation) | **not yet filed** — due by day 14, owner: delivery lead |
-| Active engineering streams | 0 of 6 functional streams (platform + documentation only) |
+| Active engineering streams | **1 of 6 delivered** (identity/admin/API — §7 cycles 2–4); catalog (Phase 2) next |
 
 ---
 
@@ -38,18 +37,18 @@ Baseline enumerated at Phase 0: **203 numbered clauses across appendices 1–13*
 | Status | Count | Notes |
 |---|---|---|
 | Recorded in the requirement register | 390 | `docs/requirements/functional-requirements.md` — 390 unique `REQ-*` ids across 29 areas, every one traced to a clause in `docs/contract/contract-requirements-matrix.md` |
-| `Implemented` | 0 | no functional code yet |
+| `Implemented` | 58 work items | Phase 0 (24 CTR baselines) and Phase 1 (34 IAM/USR) — code merged, tested, reviewed; see §7 cycles 1–4. Counted in phase work items (the phase plan's unit); the register's own vocabulary tracks classification, not delivery |
 | `Specified` (clean, no ambiguity) | 374 | classification from the matrix coverage table |
 | `Ambiguous` (`AMB-*` open) | 8 | plus 2 `Conflicting`; the highest-risk ones are in §6 B-02 |
 | `Deferred` (`RB-*` with annex) | 6 | `RB-MOB-01` native Android/iOS apps (پیوست ۸) and post-warranty annual support, per `docs/canonical-context.md` §0 |
-| **Remaining to implement** | **390** | all areas (`Specified` + `Ambiguous` + `Conflicting` after subtracting `Implemented`) |
+| **Remaining to implement** | **203 work items** | 261 phase work items − 58 delivered |
 
-**By phase allocation** (target counts, reconciled when the register publishes):
+**By phase — allocated vs delivered** (phase work items; the register stays the authority on individual requirements):
 
 | Phase | Areas | Baseline items allocated | Implemented | Remaining |
 |---|---|---|---|---|
-| 0 | CTR | 24 | 0 | 24 |
-| 1 | IAM, USR | 34 | 0 | 34 |
+| 0 | CTR | 24 | 24 | 0 |
+| 1 | IAM, USR | 34 | 34 | 0 |
 | 2 | MER, CAT, PRI, STK | 52 | 0 | 52 |
 | 3 | CRT, ORD, SHP, RTN | 32 | 0 | 32 |
 | 4 | INV, PAY, FIN | 26 | 0 | 26 |
@@ -59,9 +58,11 @@ Baseline enumerated at Phase 0: **203 numbered clauses across appendices 1–13*
 | 8 | TND, CLS, PTG | 12 | 0 | 12 |
 | 9 | ADM, RPT, CTR | 14 | 0 | 14 |
 | 10 | CTR | 4 | 0 | 4 |
-| | **Total** | **261** | **0** | **261** |
+| | **Total** | **261** | **58** | **203** |
 
 The per-phase column sums to 261 — 34 more than the 227 clause count — because some obligations must be verified in more than one phase. 18 of the 24 CTR obligations recur (Phase 0 baselines them, Phase 9 hardens them operationally, Phase 10 collects the acceptance evidence), and 16 appendix clauses land in two areas at once (for example `پیوست ۷` بند ۲, which is both invoicing and finance reporting). **227 is the clause count; 261 is the work-item count.** Both are reported so that a later re-baseline is never mistaken for scope growth.
+
+Delivered is per phase work item, credited when the phase gate closes (§7 cycle entry) — it is not a per-requirement sign-off. The register classifies requirements (`Specified`/`Ambiguous`/`Conflicting`/`Deferred`) and does not have an `Implemented` state; the two tables therefore use different units and must be read together, not subtracted from each other.
 
 ---
 
@@ -77,9 +78,11 @@ Empty at Phase 0 start. Every merged PR is appended to §7 with its tag.
 
 ## 4. CI status
 
-| Workflow | Trigger | Last run | Result |
+| Workflow | Trigger | Last green run | Result |
 |---|---|---|---|
-| `ci.yml` — Pint, PHPStan L6, `php artisan test` (MySQL 8.4), `composer audit`, `npm ci && npm run build`, gitleaks | push + PR to `main` | `610df85` (run 45633663465) | **green**: Pint 31 files, PHPStan no errors, Pest **14 passed (26 assertions)** on MySQL 8.4, frontend build ok, secret scan ok |
+| `ci.yml` — Pint, PHPStan L6, `php artisan test` (MySQL 8.4), `composer audit`, `npm ci && npm run build`, gitleaks | push + PR to `main` | `610df85` (run 45633663465) — skeleton only | **green**: Pint 31 files, PHPStan no errors, Pest 14 passed (26 assertions), frontend build ok, secret scan ok |
+
+**Current cycle (2026-12-06).** The Phase 1 slices and the hardening pass have no CI run yet — one starts when the hardening PR is pushed, and this row is replaced with its run id. Until then the evidence is the local gate, `scripts/check.sh`: composer validate PASS, Pint PASS, PHPStan L6 no errors, Pest **86 passed (333 assertions)** on MySQL 8.4, `npm run build` PASS.
 
 Two failures were found and fixed before the first green run, both worth remembering:
 
