@@ -9,6 +9,7 @@ use App\Modules\Merchants\Application\MerchantProfileService;
 use App\Modules\Merchants\Domain\Models\MerchantProfile;
 use App\Modules\Users\Domain\Exceptions\DuplicateNationalIdException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 
 uses(RefreshDatabase::class);
 
@@ -141,4 +142,74 @@ it('is idempotent when the same applicant resubmits a rejected profile', functio
     expect($resubmitted->id)->toBe($profile->id)
         ->and($resubmitted->status)->toBe(MerchantProfile::STATUS_PENDING)
         ->and(MerchantProfile::query()->count())->toBe(1);
+});
+
+/*
+ * Two admins can open the same pending profile and press approve. Each holds a copy that still
+ * says `pending`; only the decision that commits first may grant the role, write the audit row
+ * and set the reviewer.
+ */
+
+it('approves a profile exactly once when two decisions race', function (): void {
+    $applicant = User::factory()->create(['mobile' => '09121220007']);
+    $applicant->assignRole(RoleCode::Consumer);
+
+    $admin = User::factory()->create();
+    $admin->assignRole(RoleCode::Admin);
+
+    $service = app(MerchantProfileService::class);
+
+    $profile = $service->submit($applicant, 'store', [
+        'business_name' => 'فروشگاه چهارم',
+        'national_id' => '0499370899',
+    ]);
+
+    // Two independent copies, both still `pending` — the race each admin's request starts with.
+    $first = MerchantProfile::query()->findOrFail($profile->id);
+    $second = MerchantProfile::query()->findOrFail($profile->id);
+
+    $this->actingAs($admin);
+
+    $service->approve($first, $admin, 'تأیید اول');
+
+    expect(fn () => $service->approve($second, $admin, 'تأیید دوم'))
+        ->toThrow(DomainException::class);
+
+    $approved = MerchantProfile::query()->findOrFail($profile->id);
+
+    expect($approved->status)->toBe(MerchantProfile::STATUS_APPROVED)
+        ->and($approved->review_note)->toBe('تأیید اول')
+        ->and($approved->reviewed_by_id)->toBe($admin->id)
+        ->and(DB::table('adm_audit_logs')->where('event', 'merchant.profile.approved')->count())->toBe(1)
+        ->and(DB::table('iam_user_roles')
+            ->join('iam_roles', 'iam_roles.id', '=', 'iam_user_roles.role_id')
+            ->where('iam_user_roles.user_id', $applicant->id)
+            ->where('iam_roles.code', RoleCode::Store->value)
+            ->count())->toBe(1);
+});
+
+it('refuses to reject a profile that another admin already approved', function (): void {
+    $applicant = User::factory()->create(['mobile' => '09121220008']);
+    $applicant->assignRole(RoleCode::Consumer);
+
+    $admin = User::factory()->create();
+    $admin->assignRole(RoleCode::Admin);
+
+    $service = app(MerchantProfileService::class);
+
+    $profile = $service->submit($applicant, 'supplier', [
+        'business_name' => 'تأمین‌کنندهٔ رقابتی',
+        'national_id' => '0499370899',
+    ]);
+
+    $stale = MerchantProfile::query()->findOrFail($profile->id);
+
+    $this->actingAs($admin);
+    $service->approve($profile, $admin);
+
+    expect(fn () => $service->reject($stale, $admin, 'دیر رسید'))
+        ->toThrow(DomainException::class);
+
+    expect(MerchantProfile::query()->findOrFail($profile->id)->status)->toBe(MerchantProfile::STATUS_APPROVED)
+        ->and(DB::table('adm_audit_logs')->where('event', 'merchant.profile.rejected')->count())->toBe(0);
 });
