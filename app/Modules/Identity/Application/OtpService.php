@@ -87,42 +87,66 @@ final class OtpService
      * Verify a code and return the payload it was issued with. On success the code is
      * consumed; a wrong code burns an attempt (three, then the code is dead).
      *
+     * The row is read with `lockForUpdate()` inside a transaction, so two simultaneous
+     * submissions of the same code cannot both see "attempts left" or both consume it. The
+     * failure is *returned* from the transaction rather than thrown inside it: an exception
+     * would roll back the attempt we just recorded and hand the caller a fresh code.
+     *
      * @return array<string, mixed>
      */
     public function verify(string $mobile, string $purpose, string $code): array
     {
         $mobile = $this->normaliseMobile($mobile);
 
-        $row = DB::table('iam_otp_codes')
-            ->where('mobile', $mobile)
-            ->where('purpose', $purpose)
-            ->whereNull('consumed_at')
-            ->orderByDesc('id')
-            ->first();
+        /** @var array{payload?: array<string, mixed>, error?: OtpException} $result */
+        $result = DB::transaction(function () use ($mobile, $purpose, $code): array {
+            $row = DB::table('iam_otp_codes')
+                ->where('mobile', $mobile)
+                ->where('purpose', $purpose)
+                ->whereNull('consumed_at')
+                ->orderByDesc('id')
+                ->lockForUpdate()
+                ->first();
 
-        if ($row === null) {
-            throw OtpException::notIssued();
+            if ($row === null) {
+                return ['error' => OtpException::notIssued()];
+            }
+
+            if (now()->greaterThan($row->expires_at)) {
+                return ['error' => OtpException::expired()];
+            }
+
+            if ((int) $row->attempts >= (int) config('sms.otp.max_attempts', 3)) {
+                return ['error' => OtpException::tooManyAttempts()];
+            }
+
+            if (! Hash::check($code, $row->code_hash)) {
+                DB::table('iam_otp_codes')->where('id', $row->id)->increment('attempts');
+
+                return ['error' => OtpException::invalid()];
+            }
+
+            // Conditional consume: if another request consumed the row while we waited for the
+            // lock, this updates nothing and the code is treated as no longer valid.
+            $consumed = DB::table('iam_otp_codes')
+                ->where('id', $row->id)
+                ->whereNull('consumed_at')
+                ->update(['consumed_at' => now()]);
+
+            if ($consumed === 0) {
+                return ['error' => OtpException::invalid()];
+            }
+
+            $payload = $row->payload === null ? [] : json_decode((string) $row->payload, true);
+
+            return ['payload' => is_array($payload) ? $payload : []];
+        });
+
+        if (isset($result['error'])) {
+            throw $result['error'];
         }
 
-        if (now()->greaterThan($row->expires_at)) {
-            throw OtpException::expired();
-        }
-
-        if ((int) $row->attempts >= (int) config('sms.otp.max_attempts', 3)) {
-            throw OtpException::tooManyAttempts();
-        }
-
-        if (! Hash::check($code, $row->code_hash)) {
-            DB::table('iam_otp_codes')->where('id', $row->id)->increment('attempts');
-
-            throw OtpException::invalid();
-        }
-
-        DB::table('iam_otp_codes')->where('id', $row->id)->update(['consumed_at' => now()]);
-
-        $payload = $row->payload === null ? [] : json_decode((string) $row->payload, true);
-
-        return is_array($payload) ? $payload : [];
+        return $result['payload'] ?? [];
     }
 
     /** Persian/Arabic digits and separators are what a user types; normalise before use. */
