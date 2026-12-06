@@ -39,8 +39,17 @@ run ./vendor/bin/phpstan analyse --no-progress || fail=1
 step "4/5 Tests (Pest on MySQL)"
 test_log="$(mktemp)"
 run php artisan test --colors=never 2>&1 | tee "$test_log"
-if ! grep -Eq "[1-9][0-9]* passed" "$test_log"; then
-    echo "FAIL: no passing tests were reported (a green run with zero tests is a failure)"
+test_status=${PIPESTATUS[0]}
+
+# The exit status is the gate. The zero-test guard stays because a suite that collects
+# nothing can still exit 0, and it has to recognise both output shapes: the human summary
+# ("No tests executed!", "Tests:  0") and the JSON one that laravel/pao emits when it
+# detects an agent ("tests":0). Nothing here parses a pass count.
+if [ "$test_status" -ne 0 ]; then
+    echo "FAIL: the test suite exited with status $test_status"
+    fail=1
+elif grep -Eq 'No tests executed|Tests:[[:space:]]+0([^0-9]|$)|"tests":[[:space:]]*0[,}]' "$test_log"; then
+    echo "FAIL: no tests were collected (a green run with zero tests is a failure)"
     fail=1
 fi
 rm -f "$test_log"
