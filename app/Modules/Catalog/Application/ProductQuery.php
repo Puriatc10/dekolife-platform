@@ -10,6 +10,7 @@ use App\Modules\Catalog\Domain\Models\Category;
 use App\Modules\Catalog\Domain\Models\Product;
 use App\Modules\Identity\Domain\RoleCode;
 use App\Modules\Pricing\Application\PriceResolver;
+use App\Shared\PersianText;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
@@ -111,16 +112,13 @@ final class ProductQuery
             );
         }
 
-        $search = trim((string) ($filters['q'] ?? ''));
+        $search = PersianText::normalize((string) ($filters['q'] ?? ''));
 
         if ($search !== '') {
-            $term = '%'.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $search).'%';
-
-            $query->where(static function (Builder $inner) use ($term): void {
-                $inner->where('cat_products.name', 'like', $term)
-                    ->orWhere('cat_products.short_description', 'like', $term)
-                    ->orWhere('cat_products.sku', 'like', $term);
-            });
+            // Both sides are folded through PersianText: the column at write time (Product's
+            // saving hook), the term here. Matching on the raw name would miss the Arabic
+            // keyboard forms and every ZWNJ the catalogue itself contains.
+            $query->where('cat_products.search_text', 'like', '%'.self::escapeLike($search).'%');
         }
 
         if (($filters['price_min'] ?? null) !== null) {
@@ -238,6 +236,12 @@ final class ProductQuery
             'popular' => $query->orderByDesc('cat_products.rating_count')->orderByDesc('cat_products.id'),
             default => $query->orderByDesc('cat_products.published_at')->orderByDesc('cat_products.id'),
         };
+    }
+
+    /** Escape the LIKE wildcards, so a submitted % or _ is matched literally. */
+    private static function escapeLike(string $term): string
+    {
+        return str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $term);
     }
 
     private function priceRows(string $roleCode): \Illuminate\Database\Query\Builder
