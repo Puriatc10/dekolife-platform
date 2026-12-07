@@ -68,11 +68,12 @@ Delivered is per phase work item, credited when the phase gate closes (§7 cycle
 
 ## 3. Open pull requests
 
-Empty at Phase 0 start. Every merged PR is appended to §7 with its tag.
+Empty at Phase 0 start. Every merged PR is appended to §7 with its tag. **Nothing below is merged.**
 
 | PR | Title | Track | REQ ids | Reviewer | CI | State |
 |---|---|---|---|---|---|---|
-| — | *(none open)* | — | — | — | — | — |
+| [#8](https://github.com/Puriatc10/dekolife-platform/pull/8) | Phase 1 hardening: identity/admin/API security fixes + gate/tooling cleanup | Phase 1 | REQ-IAM-001/003/004/005; admin 2FA (پیوست ۱ بند ۷); audit (بند ۱۰) | pending | first run | open — base `main`, 12 commits |
+| [#9](https://github.com/Puriatc10/dekolife-platform/pull/9) | Phase 2 catalog slice: catalog, per-level pricing, inventory, storefront and import | Phase 2 | REQ-CAT-002/003/005/006/007/013/014; REQ-PRI-001/002; REQ-STK-001/002 | pending | first run | open — **stacked on #8**, retarget to `main` after #8 merges |
 
 ---
 
