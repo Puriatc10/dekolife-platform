@@ -117,3 +117,22 @@ it('builds the index on create and on update', function (): void {
 it('does not match when the term is genuinely different', function (): void {
     expect(searchIds('یخچال'))->toBe([]);
 });
+
+it('does not index brand or category names, so renaming one cannot leave the index stale', function (): void {
+    $brand = catalogBrand('search-brand', 'برند کناف');
+
+    $product = catalogProduct($this->supplier, [
+        'name' => 'کالای برنددار',
+        'brand_id' => $brand->id,
+    ], ['consumer' => ['amount' => 700_000]], 1, $this->category);
+
+    // The brand name is not searchable: the index is built from the product's own columns.
+    expect(searchIds('کناف'))->toBe([]);
+
+    $before = $product->refresh()->search_text;
+
+    $brand->update(['name_fa' => 'کناف نو']);
+
+    expect($brand->refresh()->name_fa)->toBe('کناف نو')
+        ->and(Product::query()->find($product->id)?->search_text)->toBe($before);
+});
