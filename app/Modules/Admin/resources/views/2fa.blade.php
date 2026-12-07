@@ -21,8 +21,12 @@
     <h1>تأیید دومرحله‌ای پنل مدیریت</h1>
 
     <p class="hint">
-        کد ۶ رقمی برنامهٔ احراز هویت را وارد کنید. اگر نخستین ورود شماست، این کلید را در برنامه ثبت کنید:
-        <br><code>{{ $secret }}</code>
+        @if ($verified)
+            احراز هویت دومرحله‌ای برای این حساب فعال است. کد ۶ رقمی برنامهٔ احراز هویت را وارد کنید.
+        @else
+            کد ۶ رقمی برنامهٔ احراز هویت را وارد کنید. اگر نخستین ورود شماست، این کلید را در برنامه ثبت کنید:
+            <br><code>{{ $secret }}</code>
+        @endif
     </p>
 
     <form method="post" action="{{ route('admin.2fa.verify') }}">
@@ -36,7 +40,9 @@
         <p class="errors">{{ $errors->first() }}</p>
     @endif
 
-    <p class="hint">نشانی ثبت در برنامه: {{ $provisioningUri }}</p>
+    @if (! $verified)
+        <p class="hint">نشانی ثبت در برنامه: {{ $provisioningUri }}</p>
+    @endif
 </main>
 </body>
 </html>

@@ -14,12 +14,15 @@ Tailwind CSS 4 (Vite), container-first, MySQL-in-CI.
 
 | Area | State |
 | --- | --- |
-| Phase 0 — contract analysis, requirements, architecture, ADRs, data model, UX, ambiguities | in progress (docs land here) |
+| Phase 0 — contract analysis, requirements, architecture, ADRs, data model, UX, ambiguities | complete (documentation baseline published) |
 | Phase 1 — repo, Docker, CI, health endpoint, shared kernel | foundation in place |
-| Phase 2+ — identity, catalog, commerce, finance, marketing, loyalty, extensions | not started |
+| Phase 1 — identity: mobile-OTP registration and recovery, forced password change, SMS-confirmed mobile change, national-id de-duplication | implemented and tested |
+| Phase 1 — admin: separate panel, TOTP second factor with replay protection, 2FA throttling and lockout, chained audit trail, store/supplier approval | implemented and tested |
+| Phase 1 — API: Sanctum tokens for the mobile client (admin accounts refused, least-privilege abilities), enumeration-safe OTP request | implemented and tested |
+| Phase 2+ — catalog, commerce, finance, marketing, loyalty, extensions | not started |
 
-Progress is tracked in `docs/delivery/progress.md`. Nothing outside the "foundation"
-column is implemented yet; do not read this table as a feature list.
+Progress is tracked in `docs/delivery/progress.md`. Phase 2 onward is not implemented; do not
+read this table as a feature list.
 
 ## Quick start (no local PHP required)
 
@@ -48,7 +51,7 @@ app/
   Shared/                  # Money, Jalali dates, audit trait — no business rules
 docker/                    # php-fpm image, nginx vhost
 docs/                      # the documentation baseline (start at docs/README.md)
-input/contract/            # the signed contract PDF (private repository only)
+input/contract/            # local slot for the contract PDF — not tracked (contract-source.md §1.1)
 scripts/                   # dev-up, check (lint + static analysis + tests + build)
 tests/                     # Pest tests; feature tests require MySQL
 ```

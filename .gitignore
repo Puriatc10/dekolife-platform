@@ -26,3 +26,8 @@ _ide_helper.php
 Homestead.json
 Homestead.yaml
 Thumbs.db
+
+# The contract PDF is a client document and is not redistributed in this repository. The
+# extracted text under docs/contract/ is the committed source; keep a local copy in
+# input/contract/ only for the re-extraction steps (docs/contract/contract-source.md §1.1).
+/input/contract/*.pdf

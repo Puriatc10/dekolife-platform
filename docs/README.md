@@ -96,6 +96,7 @@ not the reverse.
 | [`operations/backup-and-restore.md`](operations/backup-and-restore.md) | Daily backup, retention, restore drill. |
 | [`operations/monitoring-and-logging.md`](operations/monitoring-and-logging.md) | Logs, health, audit review, what never to log. |
 | [`operations/runbooks.md`](operations/runbooks.md) | Operational runbooks. |
+| [`operations/trusted-proxies.md`](operations/trusted-proxies.md) | `TRUSTED_PROXIES`: client addresses behind nginx/LB/CDN, and how to verify them. |
 
 ## Ambiguities
 

@@ -18,7 +18,12 @@ Route::middleware(['web', 'auth'])
     ->name('admin.')
     ->group(function (): void {
         Route::get('2fa', [TwoFactorController::class, 'show'])->name('2fa.show');
-        Route::post('2fa', [TwoFactorController::class, 'verify'])->name('2fa.verify');
+
+        // Five attempts a minute per account + address (AdminServiceProvider defines the
+        // limiter); the controller adds the longer lockout behind it.
+        Route::post('2fa', [TwoFactorController::class, 'verify'])
+            ->middleware('throttle:admin-2fa')
+            ->name('2fa.verify');
 
         Route::middleware(['active-role:admin', 'password.changed', 'admin.2fa'])->group(function (): void {
             Route::get('/', [DashboardController::class, 'index'])->name('dashboard');

@@ -11,7 +11,7 @@
 
 | Property | Value |
 |---|---|
-| File name (in repo) | `input/contract/1-قرارداد-دکولایف-۹۰م-ویرایش.pdf` |
+| File name (reference) | `1-قرارداد-دکولایف-۹۰م-ویرایش.pdf` — **not tracked in this repository** (§1.1); git ignores `input/contract/*.pdf` |
 | Size | 475,560 bytes (464 KB) |
 | Pages | 11 (footer reads «صفحه N از ۱۱» on every page) |
 | SHA-256 | `9685608e40947d5a9a859a444419d5d87b4b4367dccd6ebebfb20c6ed1f288a2` |
@@ -30,6 +30,15 @@ Parties as printed (page 1, and repeated in every page header):
 Because the printed document says "draft, awaiting signature" and none of the signature dates are filled, the contract's *execution status* is itself an open question: see `AMB-CTR-007` in [`../ambiguities/ambiguity-register.md`](../ambiguities/ambiguity-register.md). All work in this repository proceeds on the owner's instruction that this text is the agreed scope.
 
 **Integrity rule:** treat the SHA-256 above as the identity of the document. If the PDF is replaced, re-run §5 and update this file; do not edit the PDF in place.
+
+### 1.1 The file is not in the repository
+
+The PDF itself is **not committed** — it is the client's document, and the repository is not the place to redistribute it. `input/contract/*.pdf` is ignored by git, and a fresh clone may not contain the file at all. Two consequences:
+
+- The committed source of truth for clause text is `docs/contract/contract-extracted-text.txt`; the SHA-256 above identifies the document whenever a copy is supplied again.
+- §5 assumes a local copy at `input/contract/`. Place the owner's PDF there (or change the `cd`); never commit it, and never replace it with a different revision without recording that in this file.
+
+The directory keeps a short `README.md` with the expected name and hash, so the working location is self-describing.
 
 ## 2. What is extracted, and where
 

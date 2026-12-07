@@ -23,6 +23,7 @@
 | [0006](ADR-0006-database-queue-and-cache.md) | Database queue/cache instead of Redis | Accepted (agent decision, pending owner review) | Silent; client provides the host |
 | [0007](ADR-0007-roles-and-policies.md) | Many-to-many roles + policies, secondary level gated by admin | Accepted (agent decision, pending owner review) | پیوست ۳ (five levels), پیوست ۷ بند ۶ (secondary level) |
 | [0008](ADR-0008-gateway-adapter.md) | Gateway adapter, one active gateway per payment, split payment deferred | Accepted (agent decision, pending owner review) | پیوست ۱ بند ۵ and پیوست ۱۳ بند ۷ require 12 gateways **and** simultaneous two-gateway payment — see the gap note |
+| [0009](ADR-0009-admin-api-tokens.md) | Admin accounts are refused API tokens; tokens carry a minimal ability set | Accepted (agent decision, pending owner review) | پیوست ۱ بند ۷ (2FA for admin), پیوست ۶ بند ۸ (forced password change) |
 
 ## Status vocabulary
 

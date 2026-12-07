@@ -150,6 +150,8 @@ a specific resource, which is what distinguishes "try again later" from "not pos
 | `mobile_already_registered` | 409 | این شماره موبایل قبلاً ثبت شده است. | Registration/login disambiguation |
 | `email_already_registered` | 409 | این ایمیل قبلاً ثبت شده است. | — |
 | `weak_password` | 422 | رمز عبور انتخابی به‌اندازه کافی قوی نیست. | `meta.policy` |
+| `admin_token_forbidden` | 403 | برای نقش مدیر توکن API صادر نمی‌شود؛ از پنل مدیریت با تأیید دومرحله‌ای استفاده کنید. | `details[].code = admin_role`; ADR-0009 |
+| `password_change_required` | 403 | پیش از دریافت توکن، گذرواژهٔ خود را تغییر دهید. | `details[].code = must_change_password`; ADR-0009 |
 
 ### 4.3 Authorisation
 

@@ -97,20 +97,30 @@ final class MerchantProfileService
         }
 
         return DB::transaction(function () use ($profile, $admin, $note): MerchantProfile {
-            $profile->update([
+            // The check above reads a model that another admin may already have decided on.
+            // The authoritative check is this one: the row is locked and re-read inside the
+            // transaction, so a second approval waits, sees `approved`, and is refused
+            // instead of granting the role and writing a second audit row.
+            $locked = MerchantProfile::query()->whereKey($profile->getKey())->lockForUpdate()->firstOrFail();
+
+            if (! $locked->isPending()) {
+                throw new DomainException('این پروفایل در وضعیت بررسی نیست.');
+            }
+
+            $locked->update([
                 'status' => MerchantProfile::STATUS_APPROVED,
                 'review_note' => $note,
                 'reviewed_by_id' => $admin->getKey(),
                 'reviewed_at' => now(),
             ]);
 
-            $role = $profile->type === 'supplier' ? RoleCode::Supplier : RoleCode::Store;
+            $role = $locked->type === 'supplier' ? RoleCode::Supplier : RoleCode::Store;
 
-            $profile->user->assignRole($role, $admin);
+            $locked->user->assignRole($role, $admin);
 
-            $this->audit->log('merchant.profile.approved', ['type' => $profile->type, 'role' => $role->value], $profile);
+            $this->audit->log('merchant.profile.approved', ['type' => $locked->type, 'role' => $role->value], $locked);
 
-            return $profile->refresh();
+            return $locked->refresh();
         });
     }
 
@@ -121,16 +131,24 @@ final class MerchantProfileService
         }
 
         return DB::transaction(function () use ($profile, $admin, $reason): MerchantProfile {
-            $profile->update([
+            // Same re-check under the row lock as approve(): a rejection racing an approval
+            // must not overwrite the decision that committed first.
+            $locked = MerchantProfile::query()->whereKey($profile->getKey())->lockForUpdate()->firstOrFail();
+
+            if (! $locked->isPending()) {
+                throw new DomainException('این پروفایل در وضعیت بررسی نیست.');
+            }
+
+            $locked->update([
                 'status' => MerchantProfile::STATUS_REJECTED,
                 'review_note' => $reason,
                 'reviewed_by_id' => $admin->getKey(),
                 'reviewed_at' => now(),
             ]);
 
-            $this->audit->log('merchant.profile.rejected', ['type' => $profile->type, 'reason' => $reason], $profile);
+            $this->audit->log('merchant.profile.rejected', ['type' => $locked->type, 'reason' => $reason], $locked);
 
-            return $profile->refresh();
+            return $locked->refresh();
         });
     }
 }
