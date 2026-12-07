@@ -4,7 +4,7 @@
 |---|---|
 | **Purpose** | The running log of decisions taken *by us* where the contract was silent or contradictory, each with its rationale and the exact procedure to reverse it. |
 | **Audience** | Engineers implementing a rule (this is the "why"), reviewers, and the owner when reviewing what we assumed on their behalf. |
-| **Status** | Baseline v1.0 — 35 decisions; 20 carry the `AGENT_DECISION` label, 15 restate `TECHNICAL_CONSTRAINT` or `OWNER_DECISION` from [`../canonical-context.md`](../canonical-context.md) §5. |
+| **Status** | Living log — 47 decisions; every entry carries its `AGENT_DECISION`, `TECHNICAL_CONSTRAINT` or `OWNER_DECISION` basis and a reversal path. |
 | **Source** | `docs/canonical-context.md` §5 (engineering baselines); contract pages 1–11; ambiguity rows in [`ambiguity-register.md`](ambiguity-register.md). |
 
 ## 0. What a decision here is — and is not
@@ -295,6 +295,86 @@ Rules for the log:
 **How to change.** `SMS_OTP_TTL`, `SMS_OTP_MAX_ATTEMPTS` in `config/sms.php`; the acceptance criteria in this register follow the config, not the other way round.
 **Ruled on.** `REQ-IAM-001` (the contract clause is silent on the numbers).
 
+### DEC-038 — Gateway fee is a platform operating expense by default
+
+**Decision.** Buyer checkout shows no gateway-fee surcharge and supplier payable is not reduced by gateway fees. Payments snapshots the fee terms/actual fee for every successful payment so net/profit reports can expose platform cost; balance payments record their own fee. A different allocation requires written client approval before settlement rules change.
+**Basis.** `AGENT_DECISION` — appendix 13 requires settlement and reconciliation reports but never allocates gateway cost (`AMB-PAY-004`).
+**Rationale.** Platform absorption avoids an undisclosed buyer charge and does not silently reduce a supplier's agreed sale proceeds, while retaining every input needed for a later owner-approved allocation.
+**How to change.** Introduce an explicit fee-allocation policy for new payments and ledger postings; never recompute or reallocate historical captures without reversal entries.
+**Ruled on.** `AMB-PAY-004`.
+
+### DEC-039 — Late verified capture is refunded, never automatically restored
+
+**Decision.** A server-verified capture after order/reservation expiry records the money and gateway reference, creates a reconciliation item and refunds the verified amount to the original gateway. The order stays expired and no stock/coupon/reward is reapplied. Unsupported/failed refunds enter `pending_manual` with an alert.
+**Basis.** `AGENT_DECISION` — reservation and reconciliation clauses do not define late-payment recovery (`AMB-PAY-005`).
+**Rationale.** Restoring can oversell stock already released to another buyer and can silently change price/shipping terms. Refunding is the only automatic path that protects both inventory and customer funds.
+**How to change.** If the client requires recovery, add an admin-only fresh quote/stock check and explicit approval command; do not relax the callback guard.
+**Ruled on.** `AMB-PAY-005`.
+
+### DEC-040 — Full payment initially; deposits wait for written policy
+
+**Decision.** Initial checkout requires full payment. Deposit remains disabled until the client supplies eligibility and amount rules. The first deposit version will use an admin-configured percentage per category and collect the balance before dispatch; on-site collection is a later path requiring buyer and supplier confirmation. Supplier settlement is blocked while any balance remains.
+**Basis.** `AGENT_DECISION` — appendix 12 clause 13 permits deposit and balance at shipment/on-site without defining either workflow (`AMB-ORD-010`).
+**Rationale.** A partial capture without eligibility, due-date and release guards creates unsecured receivables and ambiguous stock/payment states.
+**How to change.** Enable the deposit strategy behind configuration after the ambiguity is `Resolved`; on-site payment adds its own evidence and reconciliation tests.
+**Ruled on.** `AMB-ORD-010`.
+
+### DEC-041 — Shipping is quoted and selected per sub-order
+
+**Decision.** A mixed cart shows one shipping choice/charge per seller sub-order and the buyer pays their sum. There is one initial shipment per sub-order and no hidden consolidation. City rules outrank province/nationwide rules and seller rules outrank platform defaults. Free-shipping thresholds use discounted goods excluding shipping/tax; the party creating the free-shipping rule funds its cost unless configured otherwise.
+**Basis.** `AGENT_DECISION` — appendix 5 clause 40 and appendix 12 clause 12 do not define mixed-seller selection or funding (`AMB-SHP-004`; related `AMB-ORD-009`).
+**Rationale.** Sellers dispatch independently, so a single global carrier/method may not exist. Per-child snapshots make buyer charge, refund and supplier settlement auditable.
+**How to change.** Add a consolidation quote/shipment strategy as a separate ADR and client-approved workflow; historical shipments remain unchanged.
+**Ruled on.** `AMB-SHP-004`, `AMB-ORD-009`.
+
+### DEC-042 — Coupon funding and line allocation are explicit snapshots
+
+**Decision.** Supplier-created coupons apply only to that supplier's eligible lines and are supplier-funded; admin coupons are platform-funded unless configured otherwise. Eligibility/minimum and percentage bases are evaluated after earlier discounts and before coupon, excluding shipping/tax. Allocate across eligible lines pro rata by integer Toman, assign rounding residual to the largest line, and store funding/allocation per sub-order/item.
+**Basis.** `AGENT_DECISION` — appendix 5 clause 43 and appendix 11 clause 4 name coupons without ownership/base/multi-seller allocation (`AMB-PRM-003`; stacking in `AMB-PRI-001`).
+**Rationale.** Without explicit funding, one supplier can subsidise another's promotion and partial refunds cannot be computed faithfully.
+**How to change.** Add a new funding/allocation strategy for future orders; old items keep their snapshots and reversals use original allocations.
+**Ruled on.** `AMB-PRM-003`, `AMB-PRI-001`.
+
+### DEC-043 — Coupon use is paid-only with conditional full-cancel restoration
+
+**Decision.** Checkout reserves coupon capacity without counting usage; verified payment converts it to redeemed. Unpaid cancellation/expiry releases it. A full pre-shipment cancellation restores a redeemed coupon only if its validity window is still open; partial cancellation/return does not restore it. All refunds use original allocations and all counter transitions lock the coupon row.
+**Basis.** `AGENT_DECISION` — coupon usage limits and next-invoice bons do not define consumption/restoration (`AMB-PRM-004`).
+**Rationale.** Paid-only counting does not burn abandoned-cart uses, while conditional full-cancel restoration avoids both harsh loss and unlimited reuse after partial refunds.
+**How to change.** Change the restoration policy for new redemptions after client approval; existing redemption/reversal history remains append-only.
+**Ruled on.** `AMB-PRM-004`.
+
+### DEC-044 — Stock correction cannot go below held quantity
+
+**Decision.** Supplier/admin stock adjustment fails when its target `on_hand` is below the stock row's active `reserved` quantity. The actor must resolve the holds through an audited cancellation/rebalancing workflow first.
+**Basis.** `AGENT_DECISION` — inventory correction clauses do not define interaction with reservations (`AMB-STK-003`).
+**Rationale.** Lowering physical stock below active holds makes availability negative and can create paid orders that cannot be fulfilled.
+**How to change.** Only a separately approved backorder/oversell ADR may relax this guard, with buyer communication and refund policy; it is not a stock-form bypass.
+**Ruled on.** `AMB-STK-003`.
+
+### DEC-045 — Whole-unit quantities until scaled units are specified
+
+**Decision.** Initial cart/order/stock quantities are positive integers matching the current Inventory API. Fractional metres, m² or weight are not accepted implicitly. A later unit design uses scaled integers and product-specific precision/rounding supplied by the client; floats are forbidden.
+**Basis.** `AGENT_DECISION` — dimension references do not define sale-unit precision (`AMB-STK-004`).
+**Rationale.** Mixing integer stock with decimal order quantities would make reservation and line-total rounding unreproducible.
+**How to change.** Introduce a scaled-quantity ADR, expand migrations/backfill and boundary tests before enabling fractional products.
+**Ruled on.** `AMB-STK-004`.
+
+### DEC-046 — Paid cancellation is staged and refund-aware
+
+**Decision.** Buyers may cancel directly before supplier acceptance; after acceptance, a stop request inside the configured window (proposed 24 hours from payment) needs supplier approval. Supplier/admin may cancel pre-shipment with a reason. Paid cancellation enters `refund_pending`, releases/restocks once and reaches `cancelled` only after the required refund outcome. Supplier rejection uses registered SHEBA; other cancellations use original gateway where supported, otherwise wallet by default with SHEBA option. Shipped goods use returns; no cancellation fee. Partial remainder requires buyer acceptance.
+**Basis.** `AGENT_DECISION` — appendix 4 clause 16, appendix 5 clause 15 and appendix 11 clause 14 define complementary but incomplete cancellation rights (`AMB-ORD-011`).
+**Rationale.** A single unrestricted cancel transition cannot represent supplier approval, physical goods, partial allocations and asynchronous money return.
+**How to change.** Adjust window/actor/destination policies for new orders after written approval; existing refund/history rows are never edited.
+**Ruled on.** `AMB-ORD-011`, `AMB-ORD-001`, `AMB-RTN-001`.
+
+### DEC-047 — Supplementary charges require a separate accepted invoice
+
+**Decision.** Supplier extra cost creates a supplementary invoice referencing the original; it never edits the order or original invoice. It becomes payable only after buyer acknowledgement and requires an admin-configured cap and reason before the feature is enabled. Payment, stock and ledger effects use their own idempotent references.
+**Basis.** `AGENT_DECISION` — appendix 11 clause 17 permits a supplementary invoice without cap or acceptance rule (`AMB-INV-002`).
+**Rationale.** Editing an issued invoice destroys evidence, while automatically payable extras would let a supplier create unilateral buyer debt.
+**How to change.** Set cap/eligibility through admin policy after client approval; changes affect only new supplementary invoices.
+**Ruled on.** `AMB-INV-002`.
+
 ## 8. Decision index
 
 | DEC | Subject | Label | Ambiguities closed | Reversal cost |
@@ -336,6 +416,16 @@ Rules for the log:
 | 035 | Heading-level penalty model | AGENT_DECISION | `AMB-CTR-008` | Low |
 | 036 | OTP through the SMS adapter, mocked until a provider exists | AGENT_DECISION | `AMB-NTF-001` | Low |
 | 037 | OTP policy: 300 s, 3 attempts, 60 s resend, 10/day | AGENT_DECISION | `REQ-IAM-001` | Low |
+| 038 | Platform absorbs gateway fee | AGENT_DECISION | `AMB-PAY-004` | High |
+| 039 | Late capture auto-refund | AGENT_DECISION | `AMB-PAY-005` | Medium |
+| 040 | Full payment; deposits gated | AGENT_DECISION | `AMB-ORD-010` | High |
+| 041 | Per-sub-order shipping | AGENT_DECISION | `AMB-SHP-004`, `AMB-ORD-009` | Medium |
+| 042 | Coupon funding/allocation snapshots | AGENT_DECISION | `AMB-PRM-003`, `AMB-PRI-001` | High |
+| 043 | Paid-only coupon use/restoration | AGENT_DECISION | `AMB-PRM-004` | Medium |
+| 044 | Stock correction above holds | AGENT_DECISION | `AMB-STK-003` | Medium |
+| 045 | Whole-unit initial quantities | AGENT_DECISION | `AMB-STK-004` | High |
+| 046 | Staged paid cancellation/refund | AGENT_DECISION | `AMB-ORD-011`, `AMB-ORD-001`, `AMB-RTN-001` | High |
+| 047 | Accepted supplementary invoices | AGENT_DECISION | `AMB-INV-002` | High |
 
 ## 9. How to change a decision
 

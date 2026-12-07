@@ -23,8 +23,9 @@ What is *not* allowed: implementing an unspecified rule without a row, and closi
 
 | File | What it holds | Who writes |
 |---|---|---|
-| [`ambiguity-register.md`](ambiguity-register.md) | The register: 81 rows (`AMB-<AREA>-<NNN>`) with pointer, options, decision, impact, reversibility, status; seven aliases; and the ID-collision table for sibling documents. | Contract/ambiguity agent (this folder's owner); others append via the Orchestrator |
-| [`agent-decisions.md`](agent-decisions.md) | 35 `DEC-*` entries: the decision, its basis and label, the rationale, how to change it, the ambiguities it closes. | Contract/ambiguity agent; any agent may propose a new entry |
+| [`ambiguity-register.md`](ambiguity-register.md) | The register: 92 rows (`AMB-<AREA>-<NNN>`) with pointer, options, decision, impact, reversibility, status; seven aliases; and the ID-collision table for sibling documents. | Contract/ambiguity agent (this folder's owner); others append via the Orchestrator |
+| [`cart-orders-client-questions.md`](cart-orders-client-questions.md) | 31 commerce questions for written client response, each with a proposed default and linked ambiguity. | Orchestrator/client owner; commerce agents keep links current |
+| [`agent-decisions.md`](agent-decisions.md) | 47 `DEC-*` entries: the decision, its basis and label, the rationale, how to change it, the ambiguities it closes. | Contract/ambiguity agent; any agent may propose a new entry |
 | [`../contract/contract-source.md`](../contract/contract-source.md) | Provenance, extraction defects, verification log. Read before quoting a figure | Contract agent |
 | [`../contract/contract-summary.md`](../contract/contract-summary.md) | The contract in one pass, with the numeric register | Contract agent |
 | [`../contract/scope-boundaries.md`](../contract/scope-boundaries.md) | In scope / deferred / out of scope for this mission | Contract agent |
