@@ -36,6 +36,9 @@ stack versions.
 - Marketer scope = own network; store scope = own catalog/orders; supplier scope = own
   invoices.
 - Admin panel under `/admin`, separate guard, 2FA required.
+- Any cache of a catalogue page, fragment or API payload must vary by the viewer's resolved
+  price level (`PriceResolver::roleFor()`, ADR-0011) — see `docs/operations/caching.md` before
+  enabling one.
 - Validate uploads (MIME, size, extension) and store them outside the public web root.
 - Rate-limit login, OTP, search and every cost-bearing endpoint.
 - Sensitive events go through the audit trait; mask PII; never log tokens or provider bodies.
