@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Catalog\Domain\Models;
 
 use App\Models\User;
+use App\Shared\PersianText;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
@@ -29,6 +30,7 @@ use Illuminate\Support\Carbon;
  * @property string $slug
  * @property string $name
  * @property string|null $short_description
+ * @property string|null $search_text
  * @property string|null $description
  * @property string $status
  * @property Carbon|null $published_at
@@ -68,6 +70,22 @@ final class Product extends Model
             'rating_avg' => 'float',
             'rating_count' => 'integer',
         ];
+    }
+
+    /**
+     * The search index is derived state: every write path (supplier form, admin form, CSV
+     * import) goes through the model, so folding the text here is enough to keep
+     * `search_text` in step with the name and description it was built from.
+     */
+    protected static function booted(): void
+    {
+        self::saving(static function (Product $product): void {
+            $product->search_text = PersianText::normalize(implode(' ', array_filter([
+                (string) ($product->name ?? ''),
+                (string) ($product->short_description ?? ''),
+                (string) ($product->sku ?? ''),
+            ])));
+        });
     }
 
     /** @return BelongsTo<User, $this> */
