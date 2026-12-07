@@ -37,6 +37,18 @@ step "3/5 Static analysis (PHPStan)"
 run ./vendor/bin/phpstan analyse --no-progress || fail=1
 
 step "4/5 Tests (Pest on MySQL)"
+# CI creates the test schema as its own step (`.github/workflows/ci.yml`). The local stack only
+# creates the application database, so a fresh `dev-up.sh` would fail every test with
+# "Access denied ... dekolife_test". Do the same idempotent create here, and only when the
+# gates run through compose (a host runner manages its own MySQL).
+if [ "$RUNNER" = "docker" ]; then
+    test_db="${TEST_DATABASE:-dekolife_test}"
+    if ! docker compose exec -T mysql mysql -uroot -p"${MYSQL_ROOT_PASSWORD:-root}" -e \
+        "CREATE DATABASE IF NOT EXISTS \`${test_db}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; GRANT ALL PRIVILEGES ON \`${test_db}\`.* TO '${DB_USERNAME:-dekolife}'@'%'; FLUSH PRIVILEGES;" >/dev/null 2>&1; then
+        echo "WARN: could not ensure the [${test_db}] schema; the test step will name the cause"
+    fi
+fi
+
 test_log="$(mktemp)"
 run php artisan test --colors=never 2>&1 | tee "$test_log"
 test_status=${PIPESTATUS[0]}
