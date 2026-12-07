@@ -10,4 +10,6 @@ use Tests\TestCase;
  * stay framework-free so they run in milliseconds.
  */
 
+require_once __DIR__.'/Support/catalog.php';
+
 uses(TestCase::class)->in('Feature');

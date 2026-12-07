@@ -20,6 +20,7 @@ enum PermissionCode: string
     case AdminUsersManage = 'admin.users.manage';
     case AdminRolesManage = 'admin.roles.manage';
     case AdminAuditRead = 'admin.audit.read';
+    case AdminCatalogManage = 'admin.catalog.manage';
 
     // Scope-restricted capabilities (always applied with an ownership scope)
     case StoreCatalogManage = 'store.catalog.manage';
@@ -50,6 +51,7 @@ enum PermissionCode: string
             self::AdminUsersManage => 'مدیریت کاربران',
             self::AdminRolesManage => 'مدیریت نقش‌ها و سطوح',
             self::AdminAuditRead => 'مشاهده گزارش رویدادها',
+            self::AdminCatalogManage => 'مدیریت کاتالوگ (دسته‌بندی، برند، محصول)',
             self::StoreCatalogManage => 'مدیریت کاتالوگ فروشگاه',
             self::StoreOrdersRead => 'مشاهده سفارش‌های فروشگاه',
             self::SupplierCatalogManage => 'مدیریت کاتالوگ تأمین‌کننده',

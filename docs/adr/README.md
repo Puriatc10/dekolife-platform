@@ -24,6 +24,8 @@
 | [0007](ADR-0007-roles-and-policies.md) | Many-to-many roles + policies, secondary level gated by admin | Accepted (agent decision, pending owner review) | پیوست ۳ (five levels), پیوست ۷ بند ۶ (secondary level) |
 | [0008](ADR-0008-gateway-adapter.md) | Gateway adapter, one active gateway per payment, split payment deferred | Accepted (agent decision, pending owner review) | پیوست ۱ بند ۵ and پیوست ۱۳ بند ۷ require 12 gateways **and** simultaneous two-gateway payment — see the gap note |
 | [0009](ADR-0009-admin-api-tokens.md) | Admin accounts are refused API tokens; tokens carry a minimal ability set | Accepted (agent decision, pending owner review) | پیوست ۱ بند ۷ (2FA for admin), پیوست ۶ بند ۸ (forced password change) |
+| [0010](ADR-0010-catalog-attributes-eav.md) | Category-defined attributes in EAV tables, display-only specs as key/value | Accepted (agent decision, pending owner review) | پیوست ۲ بند ۳ (dynamic filters), پیوست ۷ بند ۴ (attribute sets per type), پیوست ۱ بند ۸ (no deploy per type) |
+| [0011](ADR-0011-per-level-pricing.md) | One price row per product per level, resolved from the active role and never serialized for other levels | Accepted (agent decision, pending owner review) | پیوست ۳-۱ بند ۸, پیوست ۷ بند ۴ (separate amount per level) |
 
 ## Status vocabulary
 

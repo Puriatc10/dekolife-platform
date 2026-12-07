@@ -97,6 +97,7 @@ not the reverse.
 | [`operations/monitoring-and-logging.md`](operations/monitoring-and-logging.md) | Logs, health, audit review, what never to log. |
 | [`operations/runbooks.md`](operations/runbooks.md) | Operational runbooks. |
 | [`operations/trusted-proxies.md`](operations/trusted-proxies.md) | `TRUSTED_PROXIES`: client addresses behind nginx/LB/CDN, and how to verify them. |
+| [`operations/catalog-import.md`](operations/catalog-import.md) | `catalog:import` CSV format and why a second run is safe. |
 
 ## Ambiguities
 
