@@ -50,8 +50,9 @@ not the reverse.
 | [`architecture/security-architecture.md`](architecture/security-architecture.md) | AuthN/AuthZ, 2FA, PII, uploads, rate limits, audit. |
 | [`architecture/integrations.md`](architecture/integrations.md) | Gateway adapters, SMS/WhatsApp/email/push, maps, bank files, fakes. |
 | [`architecture/background-jobs.md`](architecture/background-jobs.md) | Queue and scheduler inventory. |
+| [`architecture/commerce-domain-events.md`](architecture/commerce-domain-events.md) | Commerce event envelopes and idempotent Loyalty/Compensation hook points. |
 | [`architecture/deployment-topology.md`](architecture/deployment-topology.md) | Local, CI, staging, production, backup, rollback. |
-| [`adr/README.md`](adr/README.md) | Decision log index (ADR-0001 … ADR-0008). |
+| [`adr/README.md`](adr/README.md) | Decision log index (ADR-0001 … ADR-0014). |
 
 ## Data and API
 
@@ -60,8 +61,9 @@ not the reverse.
 | [`data/domain-model.md`](data/domain-model.md) | Entity catalogue per module. |
 | [`data/ERD.md`](data/ERD.md) | ER diagrams per cluster. |
 | [`data/data-dictionary.md`](data/data-dictionary.md) | Column-level dictionary for P0 tables. |
+| [`data/cart-orders-data-model.md`](data/cart-orders-data-model.md) | Implementation schema for cart, coupons, orders, payments, reservations and shipping. |
 | [`data/database-conventions.md`](data/database-conventions.md) | Naming, types, migrations, money, time. |
-| [`data/order-state-machine.md`](data/order-state-machine.md) | Order/sub-order states and transitions. |
+| [`data/order-state-machine.md`](data/order-state-machine.md) | Later-phase order requirement inventory; implementation lifecycle superseded by ADR-0012. |
 | [`api/API-guidelines.md`](api/API-guidelines.md) | Versioning, pagination, errors, auth. |
 | [`api/endpoint-inventory.md`](api/endpoint-inventory.md) | Endpoint list by module and role. |
 | [`api/error-model.md`](api/error-model.md) | Error codes and HTTP mapping. |
@@ -91,6 +93,7 @@ not the reverse.
 | [`delivery/definition-of-ready.md`](delivery/definition-of-ready.md) | Ready checklist. |
 | [`delivery/definition-of-done.md`](delivery/definition-of-done.md) | Done checklist. |
 | [`delivery/release-plan.md`](delivery/release-plan.md) | Releases, tags, rollback, handover. |
+| [`delivery/cart-orders-task-list.md`](delivery/cart-orders-task-list.md) | Ordered mechanical and money-critical commerce tasks with required tests. |
 | [`delivery/progress.md`](delivery/progress.md) | Living progress log. |
 | [`operations/local-development.md`](operations/local-development.md) | Docker workflow (no host PHP). |
 | [`operations/backup-and-restore.md`](operations/backup-and-restore.md) | Daily backup, retention, restore drill. |
@@ -106,6 +109,7 @@ not the reverse.
 | [`ambiguities/README.md`](ambiguities/README.md) | How the register and decision log are used. |
 | [`ambiguities/ambiguity-register.md`](ambiguities/ambiguity-register.md) | Every open question, with the decision taken. |
 | [`ambiguities/agent-decisions.md`](ambiguities/agent-decisions.md) | The decision log with rationale and reversal path. |
+| [`ambiguities/cart-orders-client-questions.md`](ambiguities/cart-orders-client-questions.md) | Thirty-one commerce questions for the client, each with a proposed default. |
 
 ## Conventions
 
