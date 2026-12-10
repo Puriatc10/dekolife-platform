@@ -4,7 +4,7 @@
 |---|---|
 | **Purpose** | Obtain written business decisions for every material rule left open by the contract for the commerce implementation, with a safe proposed default that keeps design/build unblocked. |
 | **Audience** | Client owner and operations/finance leads; Orchestrator; Architects, Backend, QA and Reviewer. |
-| **Status** | 31 questions for written client review. Proposed defaults are agent proposals, not owner decisions. Money-moving rules marked **blocking** stay disabled or use the conservative fallback until answered. |
+| **Status** | 31 questions. **Resolved on 2026-12-10** — the 15 blocking questions were answered by the developer (decision authority delegated by the client) and recorded as `DEC-101…DEC-115` in [`../decisions/`](../decisions/README.md); the 16 remaining defaults are accepted as `DEC-116`. The day/month figures in this table are the *proposed* defaults as written; where a record differs, the record wins. |
 
 **Source:** contract page 5 / appendix 2 clause 6; page 6–7 / appendix 4 clauses 1–24; page 7–9 / appendix 5 clauses 15, 40–43; page 10 / appendix 11 clauses 1, 12–18; page 11 / appendix 12 clauses 3–4, 8–14 and appendix 13 clauses 1–7; the linked ambiguity register and ADR-0012…0014.
 
@@ -72,3 +72,5 @@
 ## 7. Decision recording
 
 The Orchestrator should copy each written answer into the linked `AMB-*` row, change its status to `Resolved`, and cite the client/date/document. A changed answer gets a new `DEC-*` entry superseding the old one; historical order/payment snapshots are never rewritten. Blocking items must remain disabled until that record exists.
+
+**Completed 2026-12-10.** The answers live in [`../decisions/`](../decisions/README.md): `DEC-101` … `DEC-115` one file per blocking question, `DEC-116` the sixteen accepted defaults. Each record carries `decided by: developer, delegated by client`. The register's affected rows moved to `Resolved` and its §3 lists the mapping; only `AMB-ORD-004` (no rate yet) and `AMB-PAY-002` (no credentials yet) stay `Escalated`, and their features stay disabled.

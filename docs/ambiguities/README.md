@@ -26,6 +26,7 @@ What is *not* allowed: implementing an unspecified rule without a row, and closi
 | [`ambiguity-register.md`](ambiguity-register.md) | The register: 92 rows (`AMB-<AREA>-<NNN>`) with pointer, options, decision, impact, reversibility, status; seven aliases; and the ID-collision table for sibling documents. | Contract/ambiguity agent (this folder's owner); others append via the Orchestrator |
 | [`cart-orders-client-questions.md`](cart-orders-client-questions.md) | 31 commerce questions for written client response, each with a proposed default and linked ambiguity. | Orchestrator/client owner; commerce agents keep links current |
 | [`agent-decisions.md`](agent-decisions.md) | 47 `DEC-*` entries: the decision, its basis and label, the rationale, how to change it, the ambiguities it closes. | Contract/ambiguity agent; any agent may propose a new entry |
+| [`../decisions/`](../decisions/README.md) | Business-rule records (`DEC-1NN`) answered by the **developer, delegated by client**: one file per blocking commerce question plus one for the accepted group-B defaults, with date and reversal path. | Developer (deciding); Orchestrator (recording) |
 | [`../contract/contract-source.md`](../contract/contract-source.md) | Provenance, extraction defects, verification log. Read before quoting a figure | Contract agent |
 | [`../contract/contract-summary.md`](../contract/contract-summary.md) | The contract in one pass, with the numeric register | Contract agent |
 | [`../contract/scope-boundaries.md`](../contract/scope-boundaries.md) | In scope / deferred / out of scope for this mission | Contract agent |
@@ -64,6 +65,8 @@ A row marked `Escalated` is **not** blocked work. It means: the conservative rea
 | Missing facts about the client's business (gateway list, SMS provider, bank format) | Owner / client operations | `AMB-PAY-002`, `AMB-NTF-001`, `AMB-FIN-004` |
 
 Rule of thumb: if two engineers could implement the two options and a reasonable client would accept either, decide it here. If one option costs the client money or creates a legal posture, escalate.
+
+**Exception — delegated authority (since 2026-12-10).** For the commerce phase the developer holds decision authority delegated by the client, so a money-moving rule is decided by the developer rather than escalated to the client organisation. It is still not an agent baseline: it is recorded in [`../decisions/`](../decisions/README.md) with the line `decided by: developer, delegated by client`, and only then does the row become `Resolved`. `Escalated` is now reserved for inputs that genuinely cannot be decided inside the team — a client-supplied rate, a gateway credential, a named provider.
 
 ## 5. The lifecycle of a row
 
