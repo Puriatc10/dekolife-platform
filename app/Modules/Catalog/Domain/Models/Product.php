@@ -76,6 +76,9 @@ final class Product extends Model
      * The search index is derived state: every write path (supplier form, admin form, CSV
      * import) goes through the model, so folding the text here is enough to keep
      * `search_text` in step with the name and description it was built from.
+     *
+     * Brand and category names are deliberately not part of the index: they live on other
+     * rows, so folding them in would turn every rename into a reindex of the catalogue.
      */
     protected static function booted(): void
     {

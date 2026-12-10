@@ -2,9 +2,11 @@
 
 declare(strict_types=1);
 
+use App\Modules\Catalog\Application\ProductQuery;
 use App\Modules\Catalog\Domain\Models\Brand;
 use App\Modules\Catalog\Domain\Models\Category;
 use App\Modules\Catalog\Domain\Models\Product;
+use App\Modules\Identity\Domain\RoleCode;
 use App\Modules\Identity\Seeders\RolePermissionSeeder;
 use App\Modules\Inventory\Domain\Models\StockMovement;
 use App\Modules\Pricing\Domain\Models\ProductPrice;
@@ -109,4 +111,47 @@ it('does not write anything in dry-run mode', function (): void {
     expect(Category::query()->count())->toBe(0)
         ->and(Product::query()->count())->toBe(0)
         ->and(Brand::query()->count())->toBe(0);
+});
+
+it('keeps the search index in step when an import updates a product', function (): void {
+    $this->artisan('catalog:import', ['file' => $this->csv])->assertExitCode(0);
+
+    $product = Product::query()->where('sku', 'SKU-IMPORT-1')->firstOrFail();
+
+    expect($product->search_text)->toContain('رنگ پایه کناف');
+
+    // The client's next file spells the same name with an Arabic keyboard (ك، ي). The index
+    // has to follow the row, not the spelling the first import happened to use.
+    $handle = fopen($this->csv, 'wb');
+
+    fputcsv($handle, [
+        'type', 'key', 'parent', 'name_fa', 'name_en', 'category', 'brand', 'name', 'slug',
+        'short_description', 'description', 'price_consumer', 'price_store', 'stock', 'status', 'supplier_mobile',
+    ]);
+
+    fputcsv($handle, ['category', 'finishing', '', 'پایان‌کار', '', '', '', '', '', '', '', '', '', '', '', '']);
+    fputcsv($handle, ['category', 'paint', 'finishing', 'رنگ', '', '', '', '', '', '', '', '', '', '', '', '']);
+    fputcsv($handle, ['brand', 'knauf', '', 'کناف', 'Knauf', '', '', '', '', '', '', '', '', '', '', '']);
+    fputcsv($handle, [
+        'product', 'SKU-IMPORT-1', '', '', '', 'paint', 'knauf', 'رنگ پايه كناف', 'knauf-base-paint',
+        'توضیح کوتاه', 'توضیح کامل', '250000', '220000', '18', 'published', '09121230071',
+    ]);
+
+    fclose($handle);
+
+    $this->artisan('catalog:import', ['file' => $this->csv])->assertExitCode(0);
+
+    $product->refresh();
+
+    expect($product->name)->toBe('رنگ پايه كناف')
+        ->and($product->search_text)->toContain('رنگ پایه کناف')
+        ->and($product->search_text)->not->toContain('كناف');
+
+    $ids = app(ProductQuery::class)
+        ->paginate(['q' => 'رنگ پایه'], RoleCode::Consumer, 10)
+        ->pluck('id')
+        ->map(static fn ($id): int => (int) $id)
+        ->all();
+
+    expect($ids)->toBe([$product->id]);
 });

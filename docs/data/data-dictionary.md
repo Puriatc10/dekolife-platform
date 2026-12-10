@@ -6,7 +6,10 @@ ledger, loyalty and promotions — plus the shared media registry they all refer
 nullability, default, index, business notes and PII classification for each column.
 **Audience:** Backend engineers, DB reviewers, test authors, integration partners reading the
 schema contract.
-**Status:** Baseline (v1). **85 tables** are specified here. The remaining modules
+**Status:** Baseline (v1). **85 tables** are specified here. For the initial cart/order/payment/
+shipping implementation, [`cart-orders-data-model.md`](./cart-orders-data-model.md) refines the
+earlier cart/order/payment sketches where seller identity, whole-unit inventory, reservation
+counters or callback table names differ. The remaining modules
 (messaging, notifications, CMS, reviews, shipping, returns, tenders, classifieds, patogh,
 samples, field ops, admin, marketing, compensation) are documented at attribute level in
 [`domain-model.md`](./domain-model.md) and follow the identical conventions; their column

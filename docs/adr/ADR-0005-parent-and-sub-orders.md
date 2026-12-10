@@ -1,6 +1,6 @@
 # ADR-0005: Parent order with per-seller sub-orders
 
-- **Status:** Accepted (agent decision, pending owner review)
+- **Status:** Accepted (agent decision, pending owner review); parent/sub-order structure only — lifecycle superseded by ADR-0012
 - **Date:** 2026-11-25
 - **Deciders:** Architecture owner; product reviewer
 - **Related:** REQ-ORD-*, REQ-INV-*, REQ-SHP-*, REQ-RTN-*; ADR-0004, ADR-0008; `../architecture/data-flow.md` §2

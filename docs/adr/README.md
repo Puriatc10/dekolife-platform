@@ -26,6 +26,9 @@
 | [0009](ADR-0009-admin-api-tokens.md) | Admin accounts are refused API tokens; tokens carry a minimal ability set | Accepted (agent decision, pending owner review) | پیوست ۱ بند ۷ (2FA for admin), پیوست ۶ بند ۸ (forced password change) |
 | [0010](ADR-0010-catalog-attributes-eav.md) | Category-defined attributes in EAV tables, display-only specs as key/value | Accepted (agent decision, pending owner review) | پیوست ۲ بند ۳ (dynamic filters), پیوست ۷ بند ۴ (attribute sets per type), پیوست ۱ بند ۸ (no deploy per type) |
 | [0011](ADR-0011-per-level-pricing.md) | One price row per product per level, resolved from the active role and never serialized for other levels | Accepted (agent decision, pending owner review) | پیوست ۳-۱ بند ۸, پیوست ۷ بند ۴ (separate amount per level) |
+| [0012](ADR-0012-order-state-machine.md) | Independent parent/sub-order state machines with audited transitions and future extension points | Accepted (agent decision, pending owner review) | Lifecycle implied by پیوست ۴, ۵, ۱۱ and ۱۲; explicit actors and guards not specified |
+| [0013](ADR-0013-stock-reservation.md) | Atomic stock reservation at checkout, expiry/release, and commit on verified payment | Accepted (agent decision, pending owner review) | Inventory required by پیوست ۷ and ۱۱; reservation timing and locking are technical decisions |
+| [0014](ADR-0014-payment-callback-idempotency.md) | Server-verified, idempotent payment callbacks with late/mismatched payment reconciliation | Accepted (agent decision, pending owner review) | پیوست ۱۳ بند ۶–۷ requires transaction logs and reconciliation; callback trust rules are technical |
 
 ## Status vocabulary
 

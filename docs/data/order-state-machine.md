@@ -4,8 +4,10 @@
 allowed transition, who may trigger it, the guards that must pass, and the side effects on
 stock, ledger, invoices, points, commission and notifications.
 **Audience:** Backend engineers, QA, operations, anyone implementing an order endpoint.
-**Status:** Baseline (v1). Any new transition requires an ADR and a test in
-`tests/Feature/Orders/StateMachineTest.php`.
+**Status:** Superseded as an implementation lifecycle by [ADR-0012](../adr/ADR-0012-order-state-machine.md).
+This file is retained only as an inventory of later-phase requirements. Do not implement its
+transition tables, timers or stock/ledger side effects; the ADR and its initial allowlist win.
+Any new transition requires an ADR and a test in `tests/Feature/Orders/StateMachineTest.php`.
 **Source:** `docs/canonical-context.md` §5 (parent order + per-seller sub-orders, explicit state
 machine); contract appendix 4 clauses 15–16 (stop preparation, cancellation and refund with
 seller approval), appendix 5 clauses 15, 41 (order rejection, refund to IBAN, audio notes),
