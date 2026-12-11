@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Modules\Inventory\Application;
 
 use App\Models\User;
+use App\Modules\Inventory\Domain\Exceptions\StockBelowReservedException;
 use App\Modules\Inventory\Domain\Models\StockItem;
 use App\Modules\Inventory\Domain\Models\StockMovement;
+use App\Modules\Inventory\Domain\Models\StockReservation;
 use App\Modules\Inventory\Domain\Models\Warehouse;
 use DomainException;
 use Illuminate\Database\QueryException;
@@ -52,6 +54,8 @@ final class StockService
             if ($next < 0) {
                 throw new DomainException('موجودی انبار نمی‌تواند منفی شود.');
             }
+
+            $this->assertNotBelowReserved($item, $next);
 
             // A zero delta is a no-op: the second run of an import must not add a movement row.
             if ($delta !== 0) {
@@ -105,6 +109,8 @@ final class StockService
             if ($delta === 0) {
                 return $item;
             }
+
+            $this->assertNotBelowReserved($item, $target);
 
             $item->forceFill(['on_hand' => $target])->save();
 
@@ -170,5 +176,34 @@ final class StockService
         }
 
         return StockItem::query()->whereKey($item->getKey())->lockForUpdate()->firstOrFail();
+    }
+
+    /**
+     * DEC-103: physical stock may never be set below the units already held for unpaid buyers.
+     *
+     * The refusal names the offending holds, so the actor resolves them through the audited
+     * cancellation/rebalance path instead of editing around the guard.
+     */
+    private function assertNotBelowReserved(StockItem $item, int $target): void
+    {
+        if ($target >= $item->reserved) {
+            return;
+        }
+
+        $holds = StockReservation::query()
+            ->where('stock_item_id', $item->getKey())
+            ->where('status', StockReservation::STATUS_HELD)
+            ->orderBy('id')
+            ->get()
+            ->map(static fn (StockReservation $reservation): array => [
+                'reservation_id' => (int) $reservation->getKey(),
+                'order_id' => (int) $reservation->order_id,
+                'sub_order_id' => (int) $reservation->sub_order_id,
+                'quantity' => (int) $reservation->quantity,
+                'expires_at' => $reservation->expires_at->toIso8601String(),
+            ])
+            ->all();
+
+        throw new StockBelowReservedException($holds);
     }
 }
