@@ -38,6 +38,17 @@ The defaults below are accepted as the working rule. Each one is recorded so tha
 - B7, B9 and B12 touch money. A later change applies to new orders only: historical lines keep their snapshot (`AMB-PRI-003`).
 - A client answer that contradicts a default here gets a **new** record that supersedes this one; this file is never edited.
 
+## Contract obligations these defaults defer (appended 2026-12-11)
+
+This file records accepted defaults and is otherwise not edited. Two of its rows are not defaults at all — they are contract requirements parked behind a missing input — so they are also tracked as open obligations with delivery points in [`open-contract-obligations.md`](open-contract-obligations.md). Nothing in the sixteen accepted defaults changes; this section only names where the debt sits.
+
+| Row | Clause | Obligation | What is actually missing |
+|---|---|---|---|
+| B4 — late-delivery penalty | `پیوست ۴ بند ۱۴`, `پیوست ۱۱ بند ۱۵`, `پیوست ۱۲ بند ۸` | [`OCO-04`](open-contract-obligations.md) | One admin-approved percentage and cap. The arithmetic already exists (`BR-ORD-05`), so this is a parameter, not a design. |
+| B15 — twelve gateways | `پیوست ۱ بند ۵`, `پیوست ۱۳ بند ۷` | [`OCO-02`](open-contract-obligations.md) | The client's provider list and credentials (`ماده ۵` بند ۳). Drivers can be built against sandboxes before credentials arrive. |
+
+A default accepted "because the client has not answered yet" is a scheduling convenience; a clause the client wrote down is not. B4 and B15 are the second kind.
+
 ## Reversal
 
 Each default is a policy class or a configuration value named in the linked `DEC-*` implementation; reversing one is a new record plus a policy switch, never a data rewrite.

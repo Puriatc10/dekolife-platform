@@ -3233,7 +3233,7 @@ Payments: gateway drivers, dual-gateway choice, callback integrity, wallet and r
 
 - **Actors:** System
 - **Statement:** An order left unpaid beyond the configured hold window is cancelled automatically and its reserved stock released.
-- **Rules / edge cases:** Window default 30 minutes for gateway payments, 24 hours for payment links; expiry is idempotent.
+- **Rules / edge cases:** Window comes from DEC-101: default **20 minutes** for gateway checkout, **24 hours** for an issued payment link, both configuration keys; expiry is idempotent and capture re-checks the deadline under a row lock.
 - **Priority:** P1 · **Depends on:** REQ-PAY-011
 - **Acceptance:**
   1. Unpaid order cancels after the window

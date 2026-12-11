@@ -16,8 +16,8 @@
 
 ## What the code must do
 
-1. New transition `paid → awaiting_acceptance → accepted|preparing`; the deadline is configuration.
-2. Deadline breach cancels one child, enters `refund_pending`, and emits its own event.
+1. New transition `awaiting_confirmation → confirmed|preparing`, using the state names fixed by `ADR-0012` §1 — **not** a child state called `paid`/`awaiting_acceptance`, because `paid` is a payment fact and the parent's projection. The deadline is configuration **snapshotted per sub-order** (`accept_deadline_at`), so an admin edit cannot move the deadline of a sub-order already waiting.
+2. Deadline breach cancels one child, enters `refund_pending`, and emits its own event. The breach is a `system`-initiated transition, so the allowlist must name `system` as an actor for it (`ADR-0012` F-04 currently lists buyer/supplier/admin only).
 3. No transition may cancel a sibling or the parent as a side effect.
 
 ## Alternatives rejected
