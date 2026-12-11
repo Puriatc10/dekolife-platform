@@ -22,6 +22,7 @@ use App\Modules\Orders\Domain\Models\OrderStatusHistory;
 use App\Modules\Orders\Domain\Models\SubOrder;
 use App\Shared\Commerce\TransactionalCommand;
 use App\Shared\Money;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 
@@ -67,7 +68,9 @@ final class CheckoutService
 
         $level = $this->quote->levelFor($buyer);
 
-        // A replay with the same key returns the order that already exists.
+        // A replay with the same key returns the order that already exists. This pre-check is
+        // only an optimisation; the authoritative re-check is taken under the cart lock below,
+        // where two concurrent replays have serialised and the first one's order is visible.
         $existing = Order::query()
             ->where('buyer_user_id', $buyer->getKey())
             ->where('idempotency_key', $idempotencyKey)
@@ -77,96 +80,127 @@ final class CheckoutService
             return $existing;
         }
 
-        return $this->commands->run(function () use ($buyer, $idempotencyKey, $acknowledgedQuoteHash, $level): Order {
-            $cart = Cart::query()
-                ->where('user_id', $buyer->getKey())
-                ->where('status', Cart::STATUS_ACTIVE)
-                ->lockForUpdate()
+        try {
+            return $this->commands->run(function () use ($buyer, $idempotencyKey, $acknowledgedQuoteHash, $level): Order {
+                // The lock ladder starts at the cart row (ADR-0013 §2 step 1), so the replay
+                // check comes after it — taking an `ord_orders` gap lock first would invert
+                // against a concurrent insert and deadlock two clicks of the same buyer.
+                $cart = Cart::query()
+                    ->where('user_id', $buyer->getKey())
+                    ->where('status', Cart::STATUS_ACTIVE)
+                    ->lockForUpdate()
+                    ->first();
+
+                // Re-check under the lock: a double-click whose second request was already in
+                // flight when the first committed must answer with the first order, not a 409.
+                $alreadyPlaced = Order::query()
+                    ->where('buyer_user_id', $buyer->getKey())
+                    ->where('idempotency_key', $idempotencyKey)
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($alreadyPlaced !== null) {
+                    return $alreadyPlaced;
+                }
+
+                if ($cart === null || $cart->items()->count() === 0) {
+                    throw new CheckoutConflictException(
+                        'سبد خرید فعالی برای ثبت سفارش وجود ندارد.',
+                        'cart_not_active',
+                    );
+                }
+
+                $cart->load(['items.product', 'items.variant', 'items.seller']);
+
+                $quote = $this->quote->build($cart, $level);
+
+                if (! hash_equals($quote['quote_hash'], $acknowledgedQuoteHash)) {
+                    throw new QuoteChangedException(
+                        ['quote_hash' => $acknowledgedQuoteHash, 'total_amount' => $cart->total_amount],
+                        $quote,
+                    );
+                }
+
+                $this->assertLinesSellable($cart, $quote);
+
+                $now = now();
+                $expiresAt = $now->copy()->addMinutes((int) config('inventory.reservation.hold_minutes', 20));
+
+                $order = Order::query()->create([
+                    'public_id' => (string) Str::ulid(),
+                    'order_number' => $this->orderNumber($now),
+                    'cart_id' => $cart->getKey(),
+                    'buyer_user_id' => $buyer->getKey(),
+                    'buyer_role_code' => $level->value,
+                    'idempotency_key' => $idempotencyKey,
+                    'quote_hash' => $quote['quote_hash'],
+                    'status' => Order::STATUS_AWAITING_PAYMENT,
+                    'payment_status' => Order::PAYMENT_UNPAID,
+                    'fulfilment_status' => Order::FULFILMENT_UNFULFILLED,
+                    'currency' => 'IRT',
+                    'items_subtotal_amount' => $quote['subtotal_amount'],
+                    'promotion_discount_amount' => 0,
+                    'coupon_discount_amount' => 0,
+                    'loyalty_discount_amount' => $quote['discount_amount'],
+                    'shipping_total_amount' => $quote['shipping_amount'],
+                    'tax_total_amount' => 0,
+                    'grand_total_amount' => $quote['total_amount'],
+                    'placed_at' => $now,
+                    'expires_at' => $expiresAt,
+                ]);
+
+                $subOrders = $this->createSubOrders($order, $cart);
+                $reservationLines = $this->createItems($order, $subOrders, $quote, $now);
+
+                // The tier discount is allocated once, across the lines, after every sub-order and
+                // item exists — never once per sub-order and never again at capture.
+                $this->allocateLoyaltyDiscount($order, $reservationLines, $quote);
+
+                $this->reservations->reserveForCheckout($order, $reservationLines, $expiresAt);
+
+                OrderStatusHistory::query()->create([
+                    'order_id' => $order->getKey(),
+                    'from_status' => null,
+                    'to_status' => Order::STATUS_AWAITING_PAYMENT,
+                    'actor_type' => OrderStatusHistory::ACTOR_BUYER,
+                    'actor_id' => $buyer->getKey(),
+                    'reason_code' => 'checkout_placed',
+                    'transition_key' => 'order:'.$order->getKey().':placed',
+                    'to_lock_version' => $order->lock_version,
+                    'occurred_at' => $now,
+                ]);
+
+                $cart->forceFill([
+                    'status' => Cart::STATUS_CONVERTED,
+                    'converted_order_id' => $order->getKey(),
+                    'last_activity_at' => $now,
+                    'lock_version' => $cart->lock_version + 1,
+                ])->save();
+
+                $this->audit->log('orders.checkout.placed', [
+                    'order_number' => $order->order_number,
+                    'grand_total_amount' => $order->grand_total_amount,
+                    'loyalty_discount_amount' => $order->loyalty_discount_amount,
+                    'sub_orders' => count($subOrders),
+                ], $order);
+
+                return $order->fresh(['subOrders', 'items']);
+            });
+        } catch (UniqueConstraintViolationException $e) {
+            // Two requests with the same key still managed to reach the insert (the cart lock
+            // did not serialise them): the unique `(buyer_user_id, idempotency_key)` index is
+            // the final guard, and the loser must answer with the winner's order.
+            $winner = Order::query()
+                ->where('buyer_user_id', $buyer->getKey())
+                ->where('idempotency_key', $idempotencyKey)
                 ->first();
 
-            if ($cart === null || $cart->items()->count() === 0) {
-                throw new CheckoutConflictException(
-                    'سبد خرید فعالی برای ثبت سفارش وجود ندارد.',
-                    'cart_not_active',
-                );
+            if ($winner !== null) {
+                return $winner;
             }
 
-            $cart->load(['items.product', 'items.variant', 'items.seller']);
-
-            $quote = $this->quote->build($cart, $level);
-
-            if (! hash_equals($quote['quote_hash'], $acknowledgedQuoteHash)) {
-                throw new QuoteChangedException(
-                    ['quote_hash' => $acknowledgedQuoteHash, 'total_amount' => $cart->total_amount],
-                    $quote,
-                );
-            }
-
-            $this->assertLinesSellable($cart);
-
-            $now = now();
-            $expiresAt = $now->copy()->addMinutes((int) config('inventory.reservation.hold_minutes', 20));
-
-            $order = Order::query()->create([
-                'public_id' => (string) Str::ulid(),
-                'order_number' => $this->orderNumber($now),
-                'cart_id' => $cart->getKey(),
-                'buyer_user_id' => $buyer->getKey(),
-                'buyer_role_code' => $level->value,
-                'idempotency_key' => $idempotencyKey,
-                'quote_hash' => $quote['quote_hash'],
-                'status' => Order::STATUS_AWAITING_PAYMENT,
-                'payment_status' => Order::PAYMENT_UNPAID,
-                'fulfilment_status' => Order::FULFILMENT_UNFULFILLED,
-                'currency' => 'IRT',
-                'items_subtotal_amount' => $quote['subtotal_amount'],
-                'promotion_discount_amount' => 0,
-                'coupon_discount_amount' => 0,
-                'loyalty_discount_amount' => $quote['discount_amount'],
-                'shipping_total_amount' => $quote['shipping_amount'],
-                'tax_total_amount' => 0,
-                'grand_total_amount' => $quote['total_amount'],
-                'placed_at' => $now,
-                'expires_at' => $expiresAt,
-            ]);
-
-            $subOrders = $this->createSubOrders($order, $cart);
-            $reservationLines = $this->createItems($order, $subOrders, $quote, $now);
-
-            // The tier discount is allocated once, across the lines, after every sub-order and
-            // item exists — never once per sub-order and never again at capture.
-            $this->allocateLoyaltyDiscount($order, $reservationLines, $quote);
-
-            $this->reservations->reserveForCheckout($order, $reservationLines, $expiresAt);
-
-            OrderStatusHistory::query()->create([
-                'order_id' => $order->getKey(),
-                'from_status' => null,
-                'to_status' => Order::STATUS_AWAITING_PAYMENT,
-                'actor_type' => OrderStatusHistory::ACTOR_BUYER,
-                'actor_id' => $buyer->getKey(),
-                'reason_code' => 'checkout_placed',
-                'transition_key' => 'order:'.$order->getKey().':placed',
-                'to_lock_version' => $order->lock_version,
-                'occurred_at' => $now,
-            ]);
-
-            $cart->forceFill([
-                'status' => Cart::STATUS_CONVERTED,
-                'converted_order_id' => $order->getKey(),
-                'last_activity_at' => $now,
-                'lock_version' => $cart->lock_version + 1,
-            ])->save();
-
-            $this->audit->log('orders.checkout.placed', [
-                'order_number' => $order->order_number,
-                'grand_total_amount' => $order->grand_total_amount,
-                'loyalty_discount_amount' => $order->loyalty_discount_amount,
-                'sub_orders' => count($subOrders),
-            ], $order);
-
-            return $order->fresh(['subOrders', 'items']);
-        });
+            throw $e;
+        }
     }
 
     /**
@@ -247,10 +281,25 @@ final class CheckoutService
         $this->audit->log('orders.checkout.client_amount_ignored', ['fields' => $found]);
     }
 
-    /** Archived product, disabled variant or inactive seller: the line cannot be sold at all. */
-    private function assertLinesSellable(Cart $cart): void
+    /**
+     * Archived product, disabled variant, inactive seller or a line with no resolvable price:
+     * the line cannot be sold at all.
+     *
+     * @param  array<string, mixed>  $quote
+     */
+    private function assertLinesSellable(Cart $cart, array $quote): void
     {
         $unavailable = [];
+        $unpriced = [];
+
+        /** @var array<int, array<string, mixed>> $quoteLines */
+        $quoteLines = $quote['lines'];
+
+        foreach ($quoteLines as $line) {
+            if (($line['price_missing'] ?? false) === true) {
+                $unpriced[(int) $line['cart_item_id']] = true;
+            }
+        }
 
         foreach ($cart->items as $item) {
             $product = $item->product;
@@ -258,6 +307,7 @@ final class CheckoutService
             $seller = $item->seller;
 
             $reason = match (true) {
+                isset($unpriced[(int) $item->getKey()]) => 'price_unavailable',
                 ! $product->isPublished() => 'product_archived',
                 $variant !== null && ! $variant->is_active => 'variant_disabled',
                 $seller === null || ! $seller->is_active => 'seller_unavailable',
