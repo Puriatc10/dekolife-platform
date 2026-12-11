@@ -3,6 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    @include('partials.pwa')
     <title>@yield('title', 'فروشگاه') — {{ config('app.brand.fa') }}</title>
     <style>
         :root { --ink:#111827; --muted:#6b7280; --line:#e5e7eb; --brand:#2563eb; --bg:#f7f7f8; }
