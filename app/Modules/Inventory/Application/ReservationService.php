@@ -115,6 +115,34 @@ final class ReservationService
      */
     public function releaseForOrder(Order $order, string $reason): void
     {
+        // The ladder is stock rows ascending, then reservations ascending (ADR-0013 §2/§6).
+        // Locking the stock row of each reservation in reservation-insert order would take a
+        // multi-supplier order's rows in cart order and can invert against a concurrent
+        // checkout — the very deadlock the ascending rule exists to prevent.
+        //
+        // The id snapshot below is stable because both callers (cancel, expiry) already hold the
+        // `ord_orders` row lock, and reservations are only ever inserted by the checkout that
+        // created the order.
+        $stockItemIds = StockReservation::query()
+            ->where('order_id', $order->getKey())
+            ->where('status', StockReservation::STATUS_HELD)
+            ->distinct()
+            ->pluck('stock_item_id')
+            ->map(static fn ($id): int => (int) $id)
+            ->sort(SORT_NUMERIC)
+            ->values()
+            ->all();
+
+        $stockRows = [];
+
+        foreach ($stockItemIds as $stockItemId) {
+            $item = StockItem::query()->whereKey($stockItemId)->lockForUpdate()->first();
+
+            if ($item !== null) {
+                $stockRows[$stockItemId] = $item;
+            }
+        }
+
         $reservations = StockReservation::query()
             ->where('order_id', $order->getKey())
             ->orderBy('id')
@@ -126,10 +154,11 @@ final class ReservationService
                 continue;
             }
 
-            $stockItem = StockItem::query()
-                ->whereKey($reservation->stock_item_id)
-                ->lockForUpdate()
-                ->firstOrFail();
+            $stockItem = $stockRows[(int) $reservation->stock_item_id] ?? null;
+
+            if ($stockItem === null) {
+                continue;
+            }
 
             $next = max(0, $stockItem->reserved - $reservation->quantity);
 

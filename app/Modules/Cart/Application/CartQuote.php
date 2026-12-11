@@ -76,6 +76,7 @@ final class CartQuote
                 'variant_id' => $item->variant_id === null ? null : (int) $item->variant_id,
                 'seller_user_id' => (int) $item->seller_user_id,
                 'quantity' => (int) $item->quantity,
+                'price_missing' => $price === null,
                 'catalog_unit_amount' => $price === null ? 0 : $price->amount->toToman(),
                 'resolved_unit_amount' => $unit->toToman(),
                 'line_subtotal_amount' => $lineSubtotal->toToman(),
