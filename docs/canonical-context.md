@@ -57,7 +57,7 @@ policy layer, not a single `role` column.
 | Containers | Docker Compose (app, nginx, mysql, mailpit) | single `compose.yaml` at repo root |
 | CI | GitHub Actions | PHP matrix-free, MySQL 8.4 service container |
 
-Version numbers are verified on 2026-11-25 from Packagist (`laravel/framework` 13.44.1,
+Version numbers are verified on 2026-12-11 from Packagist (`laravel/framework` 13.46.0,
 `livewire/livewire` 4.4.10) and MUST be re-verified, not assumed, before changing.
 
 ## 3. Canonical bounded contexts (modules)

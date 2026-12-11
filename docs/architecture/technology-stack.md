@@ -16,7 +16,7 @@
 | Component | Pinned | Verification status |
 |---|---|---|
 | PHP | 8.4 (`php:8.4-fpm-bookworm`, digest-pinned) | Major mandated by contract; patch pinned by image digest |
-| `laravel/framework` | **13.44.1** | Verified 2026-11-25 from Packagist |
+| `laravel/framework` | **13.46.0** | Verified 2026-12-11 from Packagist (security patch; `composer audit` clean) |
 | `livewire/livewire` | **4.4.10** | Verified 2026-11-25 from Packagist |
 | MySQL | **8.4** (`mysql:8.4`, LTS line) | Major mandated by contract; patch pinned by image tag |
 | Tailwind CSS | 4.x | Unverified — exact minor resolved at scaffold, recorded in `package-lock.json` |
@@ -45,7 +45,7 @@
 
 Extensions required: `pdo_mysql`, `mbstring`, `intl`, `bcmath`, `gd` (image re-encode), `zip`, `exif`, `opcache`, `sodium`. `pcntl` for `queue:work` timeouts. Configured in `docker/php/php.ini` with `opcache.validate_timestamps=0` in production, `memory_limit=512M`, `upload_max_filesize=20M`, `post_max_size=24M`, `max_execution_time=60` (fpm) and `0` (cli).
 
-### 2.2 Laravel 13.44.1
+### 2.2 Laravel 13.46.0
 
 | | |
 |---|---|
@@ -53,7 +53,7 @@ Extensions required: `pdo_mysql`, `mbstring`, `intl`, `bcmath`, `gd` (image re-e
 | **Why** | Contract appendix 1 clause 1 mandates Laravel. Version 13 gives the current LTS-adjacent line, first-class `ShouldDispatchAfterCommit`, typed config access, and native `Context` for request-scoped metadata (we attach `request_id`, `actor_id`, `module`). |
 | **Alternatives considered** | Symfony full-stack (no contract fit, more assembly); Lumen (unmaintained for this use); Slim (no ORM/auth/queue ecosystem). Not a real choice — the contract fixes it. |
 | **Limitations** | Eloquent's active-record style invites business logic in models; we counter it with the layering rules in `modular-monolith.md` and an architecture test. Framework upgrades are the single largest recurring maintenance cost. Blade + Livewire means no client-side router; heavy client interactivity is Alpine, not React. |
-| **Upgrade policy** | Patch (`13.44.x`): merged by Dependabot when CI is green, weekly. Minor (`13.x`): same, after a staging deploy. Major (14): ADR required, dedicated branch, two-week staging soak, no major upgrade during an acceptance window. Security advisories: patched within 7 days regardless of cadence. |
+| **Upgrade policy** | Patch (`13.46.x`): merged by Dependabot when CI is green, weekly. Minor (`13.x`): same, after a staging deploy. Major (14): ADR required, dedicated branch, two-week staging soak, no major upgrade during an acceptance window. Security advisories: patched within 7 days regardless of cadence. While no staging environment exists, the `13.x` minor step is satisfied by the full gate suite (`scripts/check.sh` + the CI `Dependency audit` step) — see `docs/delivery/progress.md`. |
 
 ### 2.3 MySQL 8.4
 

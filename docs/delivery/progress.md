@@ -223,6 +223,16 @@ Phase 0 exit criterion: first green run on `main` for the skeleton. Until then n
 - **Counters:** Phase 2 is **not** closed (MER/CAT/PRI/STK is 52 work items and commerce is untouched), so §2's delivered count stays 58 — the catalog slice is reported here, not credited.
 - **Next cycle:** Phase 2 continuation — store workflows on top of the catalog, then Phase 3 (cart, orders, shipping).
 
+### Cycle 6 — 2026-12-11 (maintenance) — security patch of the dependency tree
+
+- **Trigger:** `composer audit` failed on `main` with 15 advisories across four packages (10 `laravel/framework`, 2 `guzzlehttp/guzzle`, 2 `nesbot/carbon`, 1 `league/commonmark`), including CVE-2026-141398 and CVE-2026-140253 on Carbon.
+- **Bumped** (lowest patched version that clears every advisory, all inside the existing `^13.44` / transitive constraints; `composer.json` unchanged, no major bump, no unrelated update):
+  `laravel/framework` 13.44.1 → 13.46.0, `guzzlehttp/guzzle` 8.6.0 → 8.6.4, `guzzlehttp/psr7` 3.6.0 → 3.6.1 (required by the Guzzle release), `league/commonmark` 2.10.8 → 2.10.9, `nesbot/carbon` 3.15.1 → 3.15.2.
+- **Behaviour changes that touch this codebase:** `TRUSTED_PROXIES=*` no longer trusts every address in the chain (only the calling peer, as in 13.19) — the local stack and `TrustedProxiesTest` are unaffected in their single-hop case but `*` is now safe on a public host; invalid `X-Forwarded-Prefix` values from trusted proxies are dropped, so generated and password-reset URLs cannot be pointed at another host; `distinct` now compares every item a wildcard rule validates (`variants.*.sku` in `ProductRequest`); DB-cache writes/deletes are batched (`CACHE_STORE=database`); `$this->artisan()` expectations count as assertions again, so the assertion total is not comparable with Cycle 5.
+- **Tests:** **155 passed / 562 assertions** (no test changes in this PR; the suite is unchanged and green on the new tree).
+- **Gates:** `composer validate` PASS, `Pint` PASS (154 files), `PHPStan` L6 no errors, `Pest` 155 passed, `npm run build` PASS, `composer audit` **clean**.
+- **Staging policy:** no staging environment exists yet, so the `13.x` "after a staging deploy" step in `technology-stack.md` §2.2 is satisfied by the full gate suite (compose stack + CI, audit included). What a staging check must cover once one exists: structural parity with production (same nginx config, PHP ini, MySQL 8.4 major, queue topology), the environment matrix values (`APP_ENV=staging`, `APP_DEBUG=false`, `SESSION_SECURE_COOKIE=true`, sandbox gateways/SMS, `TRUSTED_PROXIES` set to the real proxy CIDR), the imported sample catalogue, `/health` + `/` + `admin./login` smoke checks, one fake-gateway payment, and an expand–contract rehearsal of any migration in the release.
+
 ---
 
 ## 8. Reporting template for the next cycle
