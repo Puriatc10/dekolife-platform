@@ -25,6 +25,14 @@
             این صفحه فقط اثبات دسترسی است: نقش فعال شما «{{ $role->labelFa() }}» است و مسیر
             <code>/{{ $panel }}</code> به همین سطح تعلق دارد. دادهٔ این پنل در فازهای بعدی اضافه می‌شود.
         </p>
+        @if ($role === \App\Modules\Identity\Domain\RoleCode::Marketer)
+            <p style="margin-top:14px;">
+                <a href="{{ route('marketer.referral') }}"
+                   style="display:inline-block;padding:8px 14px;border-radius:8px;background:#2563eb;color:#fff;text-decoration:none;font-size:.85rem;">
+                    لینک و QR معرفی من
+                </a>
+            </p>
+        @endif
         @if ($user && count($user->roleCodes()) > 1)
             <form method="post" action="{{ route('panel.role.switch') }}">
                 @csrf

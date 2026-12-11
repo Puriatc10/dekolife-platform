@@ -18,6 +18,8 @@ use Laravel\Sanctum\HasApiTokens;
  * @property string $name
  * @property string $email
  * @property string|null $mobile
+ * @property string|null $referral_code
+ * @property int|null $referred_by_marketer_id
  * @property string $password
  * @property bool $must_change_password
  * @property string|null $two_factor_secret
