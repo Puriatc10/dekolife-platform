@@ -111,6 +111,14 @@ not the reverse.
 | [`ambiguities/agent-decisions.md`](ambiguities/agent-decisions.md) | The decision log with rationale and reversal path. |
 | [`ambiguities/cart-orders-client-questions.md`](ambiguities/cart-orders-client-questions.md) | Thirty-one commerce questions for the client, each with a proposed default. |
 
+## Decisions
+
+| Document | Content |
+| --- | --- |
+| [`decisions/README.md`](decisions/README.md) | How business-rule records work: who decides, required content, status vocabulary. |
+| [`decisions/phase3-triage.md`](decisions/phase3-triage.md) | The 31 commerce questions split into 15 blocking and 16 buildable-on-default, with the rule used for the split. |
+| [`decisions/DEC-1NN-*.md`](decisions/) | One record per decided question: the rule, what the code must do, rejected alternatives, blast radius, reversal. |
+
 ## Conventions
 
 - Engineering documents are written in English; Persian appears verbatim where legal wording
