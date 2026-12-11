@@ -32,13 +32,26 @@ The driver sends the internal reference and expected amount to the gateway. The 
 
 Database uniqueness includes `pay_payments.reference`, `(gateway_id, authority)` when authority is present, `(gateway_id, gateway_reference)` when the gateway reference is present, and a generated `applied_order_key` equal to `order_id` only when `application_status='applied'`. The last key prevents two different successful gateway transactions from funding one parent order in the single-payment phase.
 
+### 1a. Composite payments: one intent, more than one leg
+
+DEC-114 lets a checkout spend wallet balance first and capture the remainder through one gateway. That is **one payment intent with two legs**, and the two legs are not interchangeable:
+
+| | Wallet leg | Gateway leg |
+|---|---|---|
+| Evidence | Internal ledger posting, deterministic reference `wallet:{order_id}:apply` | Server-to-server `verify` result, `gateway_reference` |
+| Amount | `pay_payment_legs.amount`, part of the order's paid total | `verified_amount` / `captured_amount` on `pay_payments` |
+| Reversal | Compensating ledger posting `wallet:{order_id}:release` from the order command (ADR-0013 §6) | `pay_refunds` instruction through the driver |
+| Who may touch it | Orders/Finance ledger service | Payments only |
+
+`verified_amount` and every refund instruction cover the **gateway leg only**. A refund handler that treats `captured_amount` as "everything the buyer paid" will either refund the wallet leg twice (once as a gateway refund for an amount that never reached the gateway, once as the ledger release) or strand the debit when the order dies before the bank approves. `0 <= refunded_amount <= captured_amount` is therefore a gateway-leg invariant, and the wallet leg has its own pairing invariant: one `apply` posting, at most one `release` posting.
+
 ### 2. Callback ingress and evidence
 
 1. Accept only the driver's configured callback method(s), content type and required fields. Apply gateway-specific signature/HMAC and source-IP verification where supported. This is an ingress control, not a substitute for server verification.
 2. Persist a `pay_callbacks` receipt before calling the provider: gateway, candidate payment if resolvable, provider event id if present, received time, request id, source classification, redacted headers/body/query and a SHA-256 `payload_hash` over the exact received bytes.
 3. Redact PAN/CVC, full IBAN, credentials, access tokens, secrets and OTP-like fields before persistence or logging. “Raw callback for audit” means the raw shape with sensitive values redacted, never secrets in plaintext.
 4. Resolve a candidate using the internal reference/authority, then call `GatewayDriver::verify` server-to-server with the stored authority and intent context. Callback `status`, `amount`, `order_id`, card data and success URLs are never authoritative.
-5. Keep provider calls outside database row locks/transactions. Store the redacted verification response and outcome on the callback/payment attempt.
+5. Keep provider calls outside database row locks/transactions. Store the redacted verification response and outcome on the callback/payment attempt. The `PaymentCaptureVerified` event's outbox row is written in the **same transaction** that finalises this receipt (see `../architecture/commerce-domain-events.md` §1), which is why that event may be emitted for money that is never applied to an order.
 
 `UNIQUE(gateway_id, provider_event_id)` deduplicates providers that supply event ids. For providers without one, `payload_hash` identifies exact byte-for-byte repeats but is only an optimisation: reordered form fields and a second browser return may differ. The payment lock and unique gateway/application references below are the correctness mechanism, not the hash.
 
@@ -93,7 +106,7 @@ Refund success/failure is recorded separately from the mismatch. Operations sees
 
 ### 7. Capture after reservation/order expiry
 
-A verified capture after the order or reservation deadline remains evidence of money received. The handler stores `captured_amount` and `gateway_reference`, marks `application_status='late_capture'`, and creates a refund instruction for the verified amount plus a Finance alert. It does not reopen the order, recreate stock, redeem a coupon or make the buyer's order page say paid.
+A verified capture after the order or reservation deadline remains evidence of money received. The handler stores `captured_amount` and `gateway_reference`, marks `application_status='late_capture'`, and creates a refund instruction **for the verified gateway amount** plus a Finance alert. It does not reopen the order, recreate stock, redeem a coupon or make the buyer's order page say paid. The wallet leg of a composite payment is not refunded here: it is released by the order-expiry command under its own deterministic reference (ADR-0013 §6), and a refund that also covered it would pay the buyer twice.
 
 The default proposed for AMB-PAY-005 is automatic refund to the original gateway, with `pending_manual` when unsupported or failed. The buyer receives “payment received after the order expired; refund initiated”, not a success message. Any owner-approved alternative recovery flow must be a separate admin action with fresh stock/price checks and an audit trail; it is never an automatic callback path.
 
@@ -126,6 +139,17 @@ Unknown items remain open until linked/refunded/dismissed with a reason and acto
 ### 10. Gateway fee evidence
 
 At intent creation, Payments snapshots the configured fee basis points and fixed Toman fee. At capture it stores `gateway_fee_amount` using actual verified fee evidence when available, otherwise the snapshotted terms through `Money`; historical fees are never recomputed after a tariff edit. If a later statement reports a different fee, reconciliation records an adjustment issue rather than rewriting the original capture. Allocation of that fee to platform, buyer or supplier is a commercial rule pending AMB-PAY-004, not a callback concern.
+
+## Adversarial review — 2026-12-11
+
+The callback design was attacked with forged payloads, replays, duplicates, late delivery, parallel return/callback/sweep, and composite wallet+gateway payments. It held on the gateway path: every authority decision is a server-side `verify`, the payment lock serialises double callbacks, `applied_order_key` stops two captures funding one order, and the two legal capture/expiry outcomes are exhaustive. Two gaps were fixed:
+
+| ID | Severity | Attack scenario | Resolution |
+|---|---|---|---|
+| `RV-10` | Medium | Buyer pays 40 % from the wallet and the rest through the gateway, then the order expires. A refund helper written against `captured_amount` treats the whole paid total as gateway money: the buyer gets the wallet share back twice, or the wallet share never comes back because the refund path "already handled the payment". | New §1a: one intent, two legs with different evidence, reversal and ownership; refunds and `refunded_amount` cover the gateway leg only; §7 states the wallet leg is released by the expiry command. |
+| `RV-15` | Low | `PaymentCaptureVerified` is emitted "even if not applicable", but the event contract requires an outbox row in the same transaction as the state change — so the event had no transactional home and a crash between verify and receipt could lose it. | §2.5 names the transaction: the receipt finalisation. |
+
+Rejected as not-a-finding: "the callback says success but the buyer never returned" (server verify, §8), "two callbacks arriving in parallel" (payment lock, §5), "replaying a capture after a refund" (`application_status='applied'` short-circuits before any write, §4.1), and "matching an unknown statement line by amount" (forbidden in §9).
 
 ## Consequences
 

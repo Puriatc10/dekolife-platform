@@ -1288,7 +1288,7 @@ Index: `ix_ord_order_status_history_order_time (order_id, occurred_at, id)`.
 | `source_id` | `BIGINT UNSIGNED` | YES | NULL | IX | Complaint/dispute id | — |
 | `status` | `VARCHAR(12)` | NO | `'active'` | IX | `active`,`released`,`expired` | — |
 | `held_at` | `DATETIME(3)` | NO | `CURRENT_TIMESTAMP(3)` | — | — | — |
-| `hold_until` | `DATETIME(3)` | YES | NULL | IX | Default +7 days for complaints | — |
+| `hold_until` | `DATETIME(3)` | YES | NULL | IX | End of the complaint window (`shipped_at + 7 days`), not a duration | — |
 | `released_at` | `DATETIME(3)` | YES | NULL | — | — | — |
 | `released_by_id` | `BIGINT UNSIGNED` | YES | NULL | FK | — | — |
 | `note` | `VARCHAR(500)` | YES | NULL | — | — | — |

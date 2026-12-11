@@ -37,7 +37,11 @@ The checkout command:
 4. Re-reads every requested row, verifies the product/variant is still sellable and checks `on_hand - reserved >= requested_quantity` for each row.
 5. Locks/writes order records and reservation records through their owning services, increments each stock row's `reserved`, appends reservation movement evidence, and commits the whole cart.
 
-Payment capture and unpaid cancellation/expiry use the shared order **payment row → parent order → coupon → stock rows ascending → existing reservation rows ascending**. They re-read reservation state after every lock. Stock adjustments lock only their stock row and never take an order/reservation lock, so they cannot invert this hierarchy.
+Payment capture and unpaid cancellation/expiry follow the one lock ladder shared with ADR-0012 §6 and ADR-0014 §4: **`pay_payments` → `ord_orders` → `ord_sub_orders` ascending → `prm_coupons` → `stk_stock_items` ascending → `stk_stock_reservations` ascending**. They re-read reservation state after every lock.
+
+The sub-order step belongs in the ladder explicitly, not implicitly. Capture moves every child `awaiting_payment → awaiting_confirmation` (§5 step 4), so it locks child rows; a paid cancellation locks its child too. If capture took the parent, then the coupon and stock rows, and only then the child, a cancellation holding that child and waiting for a stock row would close a cycle against a capture holding the stock row and waiting for the child. Paid cancellation and restock (F-04/F-08) also lock their stock and reservation rows **ascending by `id`**, never in cart or request order.
+
+Stock adjustments lock only their stock row and never take an order/reservation lock, so they cannot invert this hierarchy.
 
 A SQLSTATE `40001` deadlock or lock-timeout rolls back the entire command and retries at most three times with jitter at the application-command boundary. The same idempotency key is reused. Retry is not a substitute for the lock order, and no supplier group is committed before another supplier group.
 
@@ -73,16 +77,23 @@ This behaviour implements REQ-CRT-007 and REQ-STK-004 without guessing a partial
 
 The payment callback handler first verifies the gateway outside the database transaction (ADR-0014). The capture-application command then:
 
-1. Locks payment, parent, coupon, stock and reservations in §2 order.
+1. Locks payment, parent, sub-orders ascending, coupon, stock rows and reservations in the §2 ladder.
 2. Requires payment to be unapplied, exact expected amount/order reference, parent `awaiting_payment`, every reservation `held`, and every `expires_at > now` at application time.
-3. Applies each stock row's `on_hand -= quantity` and `reserved -= quantity`, writes one `sale` movement per reservation and changes all reservations to `committed` in one transaction.
-4. Redeems the coupon, moves the parent/sub-orders through O-02/S-02, records payment allocations and outbox events, and commits.
+3. **Requires the coupon redemption to still be `reserved` and applies the discount it recorded — it does not re-run eligibility.** The quote the buyer acknowledged is a price contract: if the coupon's `valid_to` passes, or the coupon is paused, or the cart no longer satisfies a threshold between checkout and capture, the captured payment must still receive the discount it was quoted. Re-validating eligibility here silently charges more than the acknowledged `quote_hash` permitted, which is exactly the failure DEC-102 forbids at checkout. Conversely, a redemption that is no longer `reserved` (released by an expiry or cancellation) is a hard guard failure: capture must not proceed on the `late_capture`/refund path silently, and must not redeem a second time — it raises `coupon_reservation_lost` and applies no order effect.
+4. Applies each stock row's `on_hand -= quantity` and `reserved -= quantity`, writes one `sale` movement per reservation and changes all reservations to `committed` in one transaction.
+5. Redeems the coupon, moves the parent/sub-orders through O-02/S-02, records payment allocations and outbox events, and commits.
 
 If any guard fails, no stock, coupon, order or ledger effect is applied. A verified payment that arrives after expiry is real money but not a successful order: record it as a late capture and enter the refund/reconciliation path in ADR-0014. Never resurrect the order or re-reserve stock automatically.
 
 ### 6. Release on unpaid cancellation and expiry
 
-Unpaid buyer/admin cancellation and scheduler expiry invoke the same `ReleaseUnpaidOrder` application command. It locks in capture order, verifies that capture has not been applied, releases every held reservation and coupon hold, moves parent/children to `cancelled` or `expired`, and writes history/outbox atomically. Terminal replays are no-ops.
+Unpaid buyer/admin cancellation and scheduler expiry invoke the same `ReleaseUnpaidOrder` application command. It locks in capture order, verifies that capture has not been applied, releases every held reservation and coupon hold, **releases the wallet leg if the checkout applied one**, moves parent/children to `cancelled` or `expired`, and writes history/outbox atomically. Terminal replays are no-ops.
+
+The wallet leg is a money movement, not a stock movement, and it is the easiest one to leave behind. DEC-114 lets a checkout pay part of the total from the wallet and the remainder through one gateway, so an order can be debited before the buyer ever reaches the bank. Three rules keep that debit from becoming orphaned:
+
+1. The debit is a ledger posting with a deterministic reference `wallet:{order_id}:apply`, and it is written inside the same transaction that creates the order; there is no window in which the order exists without its wallet leg and none in which the wallet is debited without an order.
+2. `ReleaseUnpaidOrder` posts the compensating entry with reference `wallet:{order_id}:release` in the same transaction that expires or cancels the order and releases stock. It is guarded by the ledger's unique `reference`, so a scheduler pass and a buyer cancellation cannot both release it.
+3. A `late_capture` refund (ADR-0014 §7) refunds **only the verified gateway amount**. The wallet leg is released by rule 2, never by the refund path — otherwise an expired order returns the buyer's wallet money twice: once through `wallet:{order_id}:release` and once through the refund of the gateway leg if the two are conflated.
 
 `orders:expire-unpaid` runs every minute with `withoutOverlapping()`. It selects candidate order ids using `(status='awaiting_payment', expires_at)` and processes bounded id chunks. Each order is independently locked and expired through the same command; there is no bulk counter update and no independent second releaser racing it. A failed order is logged/retried without preventing other orders from expiring.
 
@@ -101,6 +112,21 @@ The scheduler is a backstop, not the correctness condition: capture checks `expi
 6. One reservation reaches each of `committed` and `released`/`expired` at most once; commit and release are mutually exclusive.
 7. For every order item, reserved/committed quantities across stock rows equal the item quantity.
 8. Each movement's `on_hand_after` and `reserved_after` match the locked counters it produced; deterministic references prevent duplicates.
+9. A wallet-funded checkout has exactly one `wallet:{order_id}:apply` posting and at most one `wallet:{order_id}:release` posting; an expired/cancelled order with a wallet leg has both, and a captured one has only the debit.
+
+## Adversarial review — 2026-12-11
+
+The design was attacked as an attacker would attack it: last unit at checkout, capture against expiry, coupon last use, duplicate and replayed callbacks, and the multi-supplier lock order. Findings fixed in this ADR:
+
+| ID | Severity | Attack | Resolution |
+|---|---|---|---|
+| `RV-03` | High | Deadlock between capture and a refund-creating cancellation, because the two ADRs specified different ladders and capture's ladder omitted sub-orders. | One ladder, stated once in ADR-0012 §6 and repeated here with the sub-order step explicit; paid cancellation/restock lock stock and reservation rows ascending. |
+| `RV-04` | High | Wallet debited, gateway leg abandoned, order expires: nothing in this ADR released the wallet, so the money stays debited for ever — or, if the refund path is used instead, comes back twice. | §6 wallet-leg rules with deterministic `apply`/`release` references and the "refund only the verified gateway amount" boundary. |
+| `RV-08` | Medium | Capture locks parent → coupon → stock → reservations while a cancellation locks parent → child → stock; the child row is the missing rung that closes the cycle. | Sub-order locked explicitly, ascending, in the ladder and in §5 step 1; restock ordering stated. |
+| `RV-09` | Medium | A coupon whose window closes (or whose threshold stops matching) between checkout and capture is re-validated by the natural implementation, so the buyer is charged more than the `quote_hash` they acknowledged; the mirror case — the reservation was already released — redeems a second time. | §5 step 3: apply the recorded allocation, never re-run eligibility; a lost reservation is a hard guard failure, not a silent `late_capture`. |
+| `RV-22` | Low | No test proved either direction of `RV-09`. | Cross-check added to the backlog in `../delivery/cart-orders-task-list.md` (`C05`, `C09`). |
+
+Rejected as not-a-finding, after checking: the last-unit race (the sorted `FOR UPDATE` re-read plus the `on_hand - reserved >= qty` check closes it), coupon over-run at checkout (`prm_coupons.reserved_count` is incremented under the coupon lock, so a second buyer cannot reserve the last use), and double expiry (one command, terminal replays are no-ops).
 
 ## Consequences
 

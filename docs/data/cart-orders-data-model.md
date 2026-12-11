@@ -104,13 +104,15 @@ A generated `variant_key = COALESCE(variant_id, 0)` participates in `UNIQUE(cart
 |---|---|
 | Identity/source | `id`, `public_id`, unique `order_number`, unique `cart_id`, `buyer_user_id`, `buyer_role_code`, nullable `created_by_id`, `idempotency_key`, `quote_hash` |
 | State | `status`, `payment_status`, `fulfilment_status`, `lock_version`; values and projection rules are ADR-0012 |
-| Money | `currency`, `items_subtotal_amount`, `promotion_discount_amount`, `coupon_discount_amount`, `loyalty_discount_amount` (0 until Loyalty), `shipping_total_amount`, `tax_total_amount` (0 until tax policy), `grand_total_amount`, `paid_amount`, `refunded_amount` |
+| Money | `currency`, `items_subtotal_amount`, `promotion_discount_amount`, `coupon_discount_amount`, `loyalty_discount_amount` (0 until Loyalty), `shipping_total_amount`, `tax_total_amount` (0 until tax policy), `grand_total_amount`, `paid_amount`, `refunded_amount`, `wallet_applied_amount`, `deposit_amount`, `balance_due_amount` |
 | Coupon/address | nullable `coupon_id`, nullable `coupon_code_snapshot`, `address_snapshot_json` (PII); the address is copied, never read live for reprints |
 | Timing | `placed_at`, `expires_at`, nullable `paid_at`, `completed_at`, `cancelled_at`, `created_at`, `updated_at` |
 
 Unique `(buyer_user_id, idempotency_key)` and `order_number`; indexes `(buyer_user_id, status, placed_at, id)` and `(status, expires_at)`.
 
 `grand_total_amount = items_subtotal_amount - promotion_discount_amount - coupon_discount_amount - loyalty_discount_amount + shipping_total_amount + tax_total_amount`. Paid/refunded totals are projections from Payments and cannot become negative or exceed the applicable captured total.
+
+**Wallet and balance columns are not optional bookkeeping.** `wallet_applied_amount` is the wallet leg of a composite payment (DEC-114), `deposit_amount` / `balance_due_amount` are the deposit shape reserved by `ADR-0012` F-07 and open obligation `OCO-03`. Without them the wallet leg exists only as a ledger posting with no order-side amount, so `paid_amount + wallet_applied_amount <= grand_total_amount` (a check the dictionary already asserts) cannot be enforced, and a partial refund cannot tell the gateway share from the wallet share. `wallet_applied_amount` is written once, in the checkout transaction; it never changes after placement, and a release is a ledger posting, not a column edit.
 
 ### `ord_sub_orders`
 
@@ -120,7 +122,9 @@ Unique `(buyer_user_id, idempotency_key)` and `order_number`; indexes `(buyer_us
 | State | `status`, `lock_version`; no direct parent-status write |
 | Money | `currency`, `goods_subtotal_amount`, `promotion_discount_amount`, `coupon_discount_amount`, `loyalty_discount_amount`, `shipping_amount`, `tax_amount`, `total_amount` |
 | Shipping snapshot | `shipping_method_id`, `shipping_quote_json`, nullable `promised_ship_at`; the quote includes rate id/version, address classification, rule inputs and integer amounts |
-| Timing | `confirmed_at`, `preparing_at`, `ready_at`, `shipped_at`, `delivered_at`, `completed_at`, `cancelled_at`, `created_at`, `updated_at` |
+| Timing | `confirmed_at`, `accept_deadline_at`, `preparing_at`, `ready_at`, `shipped_at`, `delivered_at`, `completed_at`, `cancelled_at`, `created_at`, `updated_at` |
+
+`accept_deadline_at` is **snapshotted when the child is paid** (`paid_at + orders.seller_accept_sla_hours`) and is never recomputed. An admin may change the SLA for future children; an edit must not move the deadline of a child already waiting, because the deadline job would then cancel it retroactively (DEC-105, `ADR-0012` S-05). Index `(status, accept_deadline_at, id)` serves the deadline sweep, exactly as `(status, expires_at)` serves the unpaid sweep.
 
 `UNIQUE(order_id, seller_user_id)` creates exactly one child per seller. `total_amount = goods_subtotal_amount - promotion_discount_amount - coupon_discount_amount - loyalty_discount_amount + shipping_amount + tax_amount`. Indexes serve `(seller_user_id, status, created_at, id)` and `(order_id, id)`.
 
@@ -196,6 +200,14 @@ Add nullable `reservation_id` and unsigned `reserved_after`; retain `delta` (on-
 
 Unique `(gateway_id, authority)` and `(gateway_id, gateway_reference)` when non-null. Generated `applied_order_key = IF(application_status='applied', order_id, NULL)` is unique. Checks: expected amount > 0; `0 <= captured_amount <= verified_amount`; `0 <= refunded_amount <= captured_amount`; gateway fee >= 0. Index `(order_id, status, id)` and `(status, updated_at)` supports retry/reconciliation.
 
+### `pay_payment_legs`
+
+`id`, `payment_id`, `leg_no` (1-based), `method` (`wallet`, `gateway`), nullable `gateway_id`, `amount`, `currency`, `status` (`pending`, `authorized`, `captured`, `failed`, `released`, `refunded`), nullable `ledger_reference`, nullable `gateway_reference`, unique `idempotency_key`, `created_at`, `updated_at`.
+
+Unique `(payment_id, leg_no)` and `(payment_id, method)`; `leg_no` is ordered by `method` (`wallet` first), which is the runtime consequence of DEC-114's "wallet first". The wallet leg's `ledger_reference` is the deterministic `wallet:{order_id}:apply` posting; its release is a separate posting (`wallet:{order_id}:release`) recorded with the leg moving to `released`. The gateway leg carries `gateway_reference` and is the only leg a `pay_refunds` row may reference.
+
+This table already exists in the implemented Payments schema (`docs/architecture/domain-boundaries.md` §3.10 lists `pay_payment_legs` among the owned tables and calls it "unused in v1"). It belongs in this authority document because the second gateway leg is an **open contract obligation** (`OCO-01` in the decisions directory), not a rejected option: `OCO-01` will add it, so the schema must stay additive. The `(payment_id, method)` unique index is the v1 constraint that enforces "one active gateway per payment"; it is relaxed to `(payment_id, leg_no)` only in the commit that ships the second gateway leg together with its partial-success policy and reversal tests.
+
 ### `pay_payment_allocations`
 
 `id`, `payment_id`, `order_id`, `sub_order_id`, `amount`, `created_at`; unique `(payment_id, sub_order_id)` and index `(sub_order_id, payment_id)`. On full payment, allocations sum exactly to `ord_orders.grand_total_amount`, and each sub-order allocation equals its `total_amount`. Deposit/split-payment phases may allocate less, but can never exceed the applicable totals.
@@ -208,9 +220,15 @@ Unique `(gateway_id, provider_event_id)` when the provider supplies an id; index
 
 ### `pay_refunds`
 
-`id`, `public_id`, `payment_id`, `order_id`, nullable `sub_order_id`, `amount`, `currency`, `reason_code`, `destination` (`gateway`, `iban`, `wallet`), `status` (`requested`, `processing`, `completed`, `pending_manual`, `failed`, `cancelled`), unique `idempotency_key`, nullable `gateway_refund_reference`, nullable `requested_by_id`, nullable `approved_by_id`, nullable `processed_at`, nullable `failure_code`, `created_at`, `updated_at`.
+`id`, `public_id`, `payment_id`, nullable `payment_leg_id`, `order_id`, nullable `sub_order_id`, `amount`, `currency`, `reason_code`, `destination` (`gateway`, `iban`, `wallet`), nullable `bank_account_id`, `status` (`requested`, `processing`, `completed`, `pending_manual`, `failed`, `cancelled`), unique `idempotency_key`, nullable `gateway_refund_reference`, nullable `requested_by_id`, nullable `approved_by_id`, nullable `processed_at`, nullable `failure_code`, `created_at`, `updated_at`.
 
 While the payment row is locked, the sum of `requested`/`processing`/`completed` refunds must not exceed `captured_amount`. Late/mismatched capture refunds use the server-verified amount and deterministic references.
+
+Three constraints this table needs and did not state:
+
+1. **`payment_leg_id` points at the gateway leg only.** A refund row is gateway money; the wallet leg is reversed by ledger posting (`ADR-0013` §6), never by a refund row. Without the column, a composite payment's refund cannot say which leg it reverses, and the amount check above degrades into "some refund against some payment".
+2. **One cancellation refund per sub-order.** `idempotency_key` is caller-derived, so two commands that cancel the same child with different keys (an admin retry beside the deadline job, `F-04`/`F-08`) create two refunds for one child. Add `UNIQUE(sub_order_id, reason_code)` for cancellation/return reasons, derived from the child id rather than from the request, and make the refund command replay-safe on it.
+3. **`destination='iban'` is bank data.** `bank_account_id` references `fin_bank_accounts`; the IBAN itself is stored encrypted with a masked display and a hashed blind index, visible only to the owner and an authorised Finance actor with an audit row (`DEC-008`). A refund to SHEBA also requires `approved_by_id` — money leaves the platform to an account a user typed in. ADR-0014 §2.3 already demands that callbacks never persist a full IBAN; this is the matching rule for the destination that legitimately needs one.
 
 ### `pay_reconciliation_items`
 
@@ -247,7 +265,7 @@ Initial implementation uses flat/value rules only until the client supplies prod
 
 ### `shp_shipment_events`
 
-`id`, `shipment_id`, `status`, `source` (`supplier`, `admin`, `carrier`, `system`), nullable `actor_id`, unique `event_key`, nullable redacted `payload_json`, `occurred_at`, `created_at`. Append-only; index `(shipment_id, occurred_at, id)`. Delivery through this evidence triggers S-09 only after source authorisation.
+`id`, `shipment_id`, `status`, `source` (`supplier`, `admin`, `carrier`, `system`), nullable `actor_id`, unique `event_key`, nullable redacted `payload_json`, `occurred_at`, `created_at`. Append-only; index `(shipment_id, occurred_at, id)`. Delivery through this evidence triggers S-09 only after source authorisation — and "authorisation" is an allowlist, not a judgement call: `carrier` events must pass the carrier's configured signature/allowlist check, `buyer`/`admin` confirmations carry the actor id, and a `supplier`-sourced `delivered` event **never** triggers S-09 on its own (it may only suggest delivery for the buyer to confirm). A seller who can declare delivery starts the completion clock and releases their own settlement, which is the whole point of the contract's complaint hold.
 
 ## 9. Cross-table invariants and verification
 
@@ -259,5 +277,20 @@ Initial implementation uses flat/value rules only until the client supplies prod
 6. Parent status/payment/fulfilment projections match ADR-0012, and every change has exactly one matching history row.
 7. Re-running checkout, capture, expiry, cancellation or shipment with the same transition/idempotency key changes none of these totals and creates no duplicate row.
 8. After an arbitrary catalog price/title/rule/rate edit, a read of an existing order item, sub-order and parent returns byte-identical commercial snapshots and totals.
+9. `paid_amount + wallet_applied_amount <= grand_total_amount`, and a wallet-funded order has exactly one `wallet:{order_id}:apply` posting plus at most one `wallet:{order_id}:release` posting (release only in a terminal unpaid state); no `pay_refunds` row references a wallet leg.
+10. `ord_sub_orders.accept_deadline_at` is not null for every child that reached `awaiting_confirmation` and never changes after it is set.
+11. At most one non-cancelled refund row exists per `(sub_order_id, reason_code)`; a replayed cancellation returns the original refund instead of creating a second instruction.
 
 These become MySQL feature/schema tests, not merely review statements. The task list assigns each invariant to a money-critical implementation item.
+
+## Adversarial review — 2026-12-11
+
+The model was attacked on the four tables where a race becomes money. Findings fixed here:
+
+| ID | Severity | Attack scenario | Resolution |
+|---|---|---|---|
+| `RV-05` | Medium | Admin shortens the acceptance SLA; every waiting child inherits the new, shorter deadline and the deadline sweep cancels them all. Worse, there was no column for the deadline at all, so the sweep had to recompute it from a mutable config on every run. | `ord_sub_orders.accept_deadline_at` snapshotted at payment with its own sweep index; invariant 10. |
+| `RV-11` | High | A wallet-funded checkout has nowhere to record the wallet amount: `ord_orders` had no `wallet_applied_amount`, and the authority model had no `pay_payment_legs` even though the schema has the table. The wallet leg therefore existed only as a ledger posting, and `paid_amount + wallet_applied_amount <= grand_total_amount` was unenforceable. | Wallet/balance columns on `ord_orders`; `pay_payment_legs` specified with the wallet/gateway split, leg ordering, and the `(payment_id, method)` index that keeps `OCO-01` additive. |
+| `RV-12` | Medium | Seller deadline job and an admin both cancel the same child; two refund instructions are created for one sub-order because the idempotency key is caller-derived. | `UNIQUE(sub_order_id, reason_code)` for cancellation/return refunds, derived from the child id; invariant 11. |
+| `RV-13` | Medium | A refund to registered SHEBA needs the buyer's IBAN, which no table in this model owns; the natural shortcut is to store it on the refund row in plaintext, where Finance and any admin export can read it. | `bank_account_id → fin_bank_accounts`, encrypted at rest, masked display, blind-index search, audited access, `approved_by_id` required for IBAN destination. |
+| `RV-07` | Medium | A `supplier`-sourced "delivered" event in `shp_shipment_events` starts the completion clock and releases settlement. | Source allowlist spelled out on the table; only carrier-verified or buyer/admin confirmation reaches S-09. |
