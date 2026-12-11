@@ -306,9 +306,9 @@ Rules:
 `ord_order_holds` is how the contract's "stop the order" rights are implemented without
 inventing a state (appendix 4 clauses 15–16, appendix 11 clause 12).
 
-| Reason code | Created by | Default duration | Blocks | Released by |
+| Reason code | Created by | Window / expiry | Blocks | Released by |
 |---|---|---|---|---|
-| `complaint` | Buyer complaint | 7 days from delivery (configurable) | `ready_to_ship`, `shipped`, `completed`, settlement release | Admin decision, or expiry with auto-release |
+| `complaint` | Buyer complaint | Complaint window closes **7 days from shipment** (configurable); `hold_until` is the end of that window, not a duration, so a complaint filed on day 6 holds for one day plus the admin's decision | `ready_to_ship`, `shipped`, `completed`, settlement release | Admin decision, or expiry with auto-release |
 | `dispute` | Escalated complaint | Until decided | Same, plus any refund | Dispute decision |
 | `incomplete` | Supplier report | Until buyer responds | `confirmed`, `shipped` | Buyer response or auto-close |
 | `fraud_review` | Admin/risk rule | Until reviewed | All transitions except admin cancel | Admin |
