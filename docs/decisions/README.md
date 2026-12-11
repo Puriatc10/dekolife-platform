@@ -38,7 +38,7 @@ One deliberate exception to one-file-per-question: `DEC-116` holds the sixteen q
 | [`DEC-103`](DEC-103-stock-correction-above-holds.md) | `CQ-COM-003` | Physical stock may not be set below the reserved quantity. |
 | [`DEC-104`](DEC-104-whole-unit-quantities.md) | `CQ-COM-004` | Whole units in v1; scaled integers later; never floats. |
 | [`DEC-105`](DEC-105-supplier-acceptance-sla.md) | `CQ-COM-005` | Seller acceptance is mandatory; the deadline cancels that child only. |
-| [`DEC-106`](DEC-106-paid-cancellation-window.md) | `CQ-COM-009` | Direct cancel before acceptance, approved stop within 24 h after, staff pre-shipment. |
+| [`DEC-106`](DEC-106-paid-cancellation-window.md) | `CQ-COM-009` | Direct cancel before acceptance, stop until dispatch, complaint and held payout up to one week after dispatch. |
 | [`DEC-107`](DEC-107-partial-fulfilment.md) | `CQ-COM-010` | No automatic partials; a partial offer needs explicit buyer acceptance. |
 | [`DEC-108`](DEC-108-discount-stacking-order.md) | `CQ-COM-018` | One fixed eight-step pipeline, capped at the goods subtotal. |
 | [`DEC-109`](DEC-109-coupon-funding-allocation.md) | `CQ-COM-019` | Seller coupons are seller-funded, admin coupons platform-funded, pro-rata allocation. |

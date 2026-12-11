@@ -2662,7 +2662,7 @@ Orders: placement, sub-orders, status machine, tracking, incomplete/cancel/refun
 
 - **Actors:** Consumer, Store, Supplier
 - **Statement:** After the invoice is issued and paid, the buyer can stop preparation within a defined period; with the supplier's confirmation the order is cancelled and refunded.
-- **Rules / edge cases:** Stop requires a reason; the period default is 24 hours and is admin-configurable; supplier confirmation is mandatory for the refund.
+- **Rules / edge cases:** Stop requires a reason. The pre-dispatch stop window has **no payment-relative timer** — it stays open until the sub-order ships (DEC-106). Once shipped, the buyer may still complain and freeze preparation and supplier payout for **7 days from the shipment timestamp** (`REQ-ORD-010`, پیوست ۴ بند ۱۵); supplier confirmation then cancels/refunds. Supplier confirmation is mandatory for the refund.
 - **Priority:** P1 · **Depends on:** REQ-ORD-010
 - **Acceptance:**
   1. Stop icon available only in the defined window
