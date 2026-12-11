@@ -4,6 +4,7 @@ use App\Http\Middleware\TrustConfiguredProxies;
 use App\Modules\Admin\Http\Middleware\EnsureAdminTwoFactor;
 use App\Modules\Identity\Http\Middleware\EnsureActiveRole;
 use App\Modules\Identity\Http\Middleware\EnsurePasswordIsChanged;
+use App\Shared\Commerce\CommerceException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -36,4 +37,20 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
+
+        // A commerce refusal is a decision with a code, a status and its evidence; rendering
+        // it once here keeps every controller free of hand-written JSON error shapes.
+        $exceptions->render(function (CommerceException $e, Request $request) {
+            if (! $request->is('api/*') && ! $request->expectsJson()) {
+                return null;
+            }
+
+            return response()->json([
+                'error' => [
+                    'code' => $e->errorCode(),
+                    'message' => $e->getMessage(),
+                    'context' => $e->context(),
+                ],
+            ], $e->httpStatus());
+        });
     })->create();

@@ -11,5 +11,6 @@ use Tests\TestCase;
  */
 
 require_once __DIR__.'/Support/catalog.php';
+require_once __DIR__.'/Support/commerce.php';
 
 uses(TestCase::class)->in('Feature');
