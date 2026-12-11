@@ -40,8 +40,10 @@ return new class extends Migration
 
     public function down(): void
     {
+        // The FK borrowed `mer_merchant_profiles_marketer_id_index`; dropping that index first
+        // fails with MySQL 1553 ("needed in a foreign key constraint"). Drop the constraint
+        // with its column instead — MySQL removes the index along with the column.
         Schema::table('mer_merchant_profiles', function (Blueprint $table): void {
-            $table->dropIndex(['marketer_id']);
             $table->dropConstrainedForeignId('marketer_id');
             $table->dropColumn(['attribution_code', 'attributed_at']);
         });
