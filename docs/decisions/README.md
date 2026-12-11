@@ -20,9 +20,10 @@ Keep it verbatim, including in any export handed to the client. It documents tha
 ## File naming and layout
 
 ```
-docs/decisions/README.md              this file
-docs/decisions/phase3-triage.md       the 31-question split into blocking / can wait
-docs/decisions/DEC-1NN-<slug>.md      one file per decided question
+docs/decisions/README.md                    this file
+docs/decisions/phase3-triage.md             the 31-question split into blocking / can wait
+docs/decisions/open-contract-obligations.md clauses we are not executing yet, not waived by us
+docs/decisions/DEC-1NN-<slug>.md            one file per decided question
 ```
 
 `DEC-1NN` is a new series, deliberately disjoint from `agent-decisions.md` (`DEC-001…DEC-047`) so that a record here is never confused with an agent baseline. Numbers are never reused and never renumbered.
@@ -46,7 +47,7 @@ One deliberate exception to one-file-per-question: `DEC-116` holds the sixteen q
 | [`DEC-111`](DEC-111-gateway-fee-allocation.md) | `CQ-COM-023` | The platform absorbs the gateway fee; no buyer surcharge, no seller deduction. |
 | [`DEC-112`](DEC-112-late-capture-refund.md) | `CQ-COM-024` | Late verified capture is refunded; the order is never restored. |
 | [`DEC-113`](DEC-113-deposits-disabled.md) | `CQ-COM-026` | Full payment only; the deposit path stays off. |
-| [`DEC-114`](DEC-114-wallet-then-gateway.md) | `CQ-COM-027` | Wallet first, then one active gateway; two gateways stay deferred. |
+| [`DEC-114`](DEC-114-wallet-then-gateway.md) | `CQ-COM-027` | Wallet first, then one gateway; the two-gateway transaction is open obligation `OCO-01`. |
 | [`DEC-115`](DEC-115-supplementary-invoice.md) | `CQ-COM-031` | Supplementary charges need a separate, buyer-accepted, capped invoice. |
 | [`DEC-116`](DEC-116-group-b-defaults.md) | sixteen `CQ-COM-*` | The accepted defaults, each with the moment its real answer is needed. |
 
@@ -62,6 +63,7 @@ A decision that describes a behaviour without saying how QA can falsify it is no
 |---|---|
 | `Decided` | Rule fixed, may be implemented now. |
 | `Decided — feature disabled` | Rule fixed, but the code path stays off until a named precondition exists (credentials, rate, cap). |
+| `Open — contract obligation` | **Not a decision.** The clause is mandatory in the contract and we are not executing it yet; the code path stays off and the obligation is tracked in [`open-contract-obligations.md`](open-contract-obligations.md) with a delivery point. It leaves this status only by shipping or by a written addendum/waiver (`ماده ۸`). |
 | `Open` | Not decided; the linked ambiguity keeps its `Escalated`/`Open` status and the code path stays disabled. |
 | `Superseded by DEC-1NN` | Replaced; the original file is kept unedited so the history stays readable. |
 
