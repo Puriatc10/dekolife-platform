@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Modules\Pricing\Application;
 
+use App\Modules\Admin\Application\AuditLogger;
 use App\Modules\Catalog\Domain\Models\Product;
 use App\Modules\Identity\Domain\RoleCode;
 use App\Modules\Pricing\Domain\Models\ProductPrice;
+use Illuminate\Support\Collection;
 use InvalidArgumentException;
 
 /**
@@ -16,11 +18,17 @@ use InvalidArgumentException;
  * for a guest, and a product whose only row is a partner price would be invisible to the
  * public. Other levels are optional and are reported as «تعیین نشده» in the admin product form
  * rather than being written as zero (REQ-PRI-002 acceptance 2).
+ *
+ * Every write is attributed per level: one audit row names the level, the old amount and the new
+ * one (پیوست ۱ بند ۱۰: «تغییر قیمت» در لاگ حسابرسی). A save that changes no amount writes
+ * nothing, so the trail is a list of real decisions rather than a list of form submissions.
  */
 final class PriceWriter
 {
     /** A sanity ceiling on a discount, not a business rule (below 100 % so a price stays non-negative). */
     private const MAX_DISCOUNT_PERCENT = 90;
+
+    public function __construct(private readonly AuditLogger $audit) {}
 
     /**
      * @param  array<string, array{amount: int|string, discount_percent?: int|string}>  $prices
@@ -69,14 +77,79 @@ final class PriceWriter
             throw new InvalidArgumentException('قیمت سطح پیش‌فرض ('.$default.') الزامی است.');
         }
 
+        // The previous rows are read before the upsert: the audit row for a price change has to
+        // carry what the level cost until now, and after the write that value is gone.
+        $before = ProductPrice::query()
+            ->where('product_id', $product->getKey())
+            ->get()
+            ->keyBy(static fn (ProductPrice $row): string => (string) $row->role_code);
+
         ProductPrice::query()->upsert($rows, ['product_id', 'role_code'], ['amount', 'discount_percent', 'updated_at']);
 
         // A level removed in the form is removed here too; a leftover row would keep filtering
         // on a price nobody can edit any more.
-        ProductPrice::query()
+        $removed = ProductPrice::query()
             ->where('product_id', $product->getKey())
             ->whereNotIn('role_code', array_keys($prices))
-            ->delete();
+            ->get();
+
+        $changes = $this->priceChanges($rows, $before, $removed);
+
+        $removed->each(static function (ProductPrice $row): void {
+            $row->delete();
+        });
+
+        if ($changes !== []) {
+            $this->audit->log('pricing.price.changed', ['levels' => $changes], $product);
+        }
+    }
+
+    /**
+     * The per-level delta of one save: which level, from what amount to what amount. Only real
+     * changes appear, so re-submitting an unchanged form adds no audit noise.
+     *
+     * @param  array<int, array<string, mixed>>  $rows  the rows written by this save
+     * @param  Collection<string, ProductPrice>  $before  the rows before it
+     * @param  Collection<int, ProductPrice>  $removed  levels dropped by this save
+     * @return array<int, array{level: string, from: int|null, to: int|null, discount_from: int|null, discount_to: int|null}>
+     */
+    private function priceChanges(array $rows, Collection $before, Collection $removed): array
+    {
+        $changes = [];
+
+        foreach ($rows as $row) {
+            $level = (string) $row['role_code'];
+            $old = $before->get($level);
+
+            $from = $old === null ? null : (int) $old->amount;
+            $discountFrom = $old === null ? null : (int) $old->discount_percent;
+            $to = (int) $row['amount'];
+            $discountTo = (int) $row['discount_percent'];
+
+            if ($from === $to && $discountFrom === $discountTo) {
+                continue;
+            }
+
+            $changes[] = [
+                'level' => $level,
+                'from' => $from,
+                'to' => $to,
+                'discount_from' => $discountFrom,
+                'discount_to' => $discountTo,
+            ];
+        }
+
+        foreach ($removed as $row) {
+            $changes[] = [
+                'level' => (string) $row->role_code,
+                'from' => (int) $row->amount,
+                'to' => null,
+                'discount_from' => (int) $row->discount_percent,
+                'discount_to' => null,
+            ];
+        }
+
+        return $changes;
     }
 
     /** @return array<int, string> levels with no explicit price — the admin form flags these. */
