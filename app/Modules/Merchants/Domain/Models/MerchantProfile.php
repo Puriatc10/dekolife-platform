@@ -18,6 +18,9 @@ use Illuminate\Support\Carbon;
  *
  * @property int $id
  * @property int $user_id
+ * @property int|null $marketer_id
+ * @property string|null $attribution_code
+ * @property Carbon|null $attributed_at
  * @property string $type
  * @property string $business_name
  * @property string|null $owner_name
@@ -32,6 +35,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $reviewed_at
  * @property Carbon $created_at
  * @property-read User|null $user
+ * @property-read User|null $marketer
  */
 final class MerchantProfile extends Model
 {
@@ -48,19 +52,30 @@ final class MerchantProfile extends Model
         'national_id_hash', 'national_id_encrypted',
         'postal_code', 'province', 'city', 'address', 'phone',
         'status', 'review_note', 'reviewed_by_id', 'reviewed_at',
+        'marketer_id', 'attribution_code', 'attributed_at',
     ];
 
     protected $hidden = ['national_id_hash', 'national_id_encrypted'];
 
     protected function casts(): array
     {
-        return ['reviewed_at' => 'datetime'];
+        return ['reviewed_at' => 'datetime', 'attributed_at' => 'datetime'];
     }
 
     /** @return BelongsTo<User, $this> */
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /**
+     * The marketer whose link/QR the applicant arrived through, snapshot at registration.
+     *
+     * @return BelongsTo<User, $this>
+     */
+    public function marketer(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'marketer_id');
     }
 
     public function isPending(): bool

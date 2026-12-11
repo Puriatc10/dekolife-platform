@@ -1,0 +1,35 @@
+{
+    "id": "/",
+    "name": "دکولایف — بازارگاه آنلاین",
+    "short_name": "دکولایف",
+    "description": "خرید آنلاین با قیمت هر سطح کاربری؛ سبد خرید، پرداخت و پیگیری سفارش.",
+    "lang": "fa",
+    "dir": "rtl",
+    "start_url": "/",
+    "scope": "/",
+    "display": "standalone",
+    "orientation": "portrait-primary",
+    "background_color": "#f7f7f8",
+    "theme_color": "#2563eb",
+    "categories": ["shopping"],
+    "icons": [
+        {
+            "src": "/icons/icon-192.png",
+            "sizes": "192x192",
+            "type": "image/png",
+            "purpose": "any"
+        },
+        {
+            "src": "/icons/icon-512.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "any"
+        },
+        {
+            "src": "/icons/icon-maskable-512.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "maskable"
+        }
+    ]
+}

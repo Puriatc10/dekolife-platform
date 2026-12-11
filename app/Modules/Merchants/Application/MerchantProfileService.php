@@ -12,6 +12,7 @@ use App\Modules\Users\Application\NationalIdRegistry;
 use App\Modules\Users\Domain\Exceptions\DuplicateNationalIdException;
 use App\Modules\Users\Domain\NationalId;
 use DomainException;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -30,11 +31,12 @@ final class MerchantProfileService
 
     /**
      * @param  array{business_name: string, owner_name?: string, national_id: string, postal_code?: string, province?: string, city?: string, address?: string, phone?: string}  $data
+     * @param  User|null  $marketer  the marketer whose link/QR brought the applicant (پیوست ۵ بند ۱)
      *
      * @throws DuplicateNationalIdException
      * @throws DomainException when the type is unknown or an approved profile already exists
      */
-    public function submit(User $user, string $type, array $data): MerchantProfile
+    public function submit(User $user, string $type, array $data, ?User $marketer = null): MerchantProfile
     {
         if (! in_array($type, ['store', 'supplier'], true)) {
             throw new DomainException('نوع پروفایل نامعتبر است.');
@@ -56,8 +58,10 @@ final class MerchantProfileService
             throw new DomainException('پروفایل تأییدشدهٔ این نوع برای شما وجود دارد.');
         }
 
-        return DB::transaction(function () use ($existing, $user, $type, $data, $nationalId): MerchantProfile {
+        return DB::transaction(function () use ($existing, $user, $type, $data, $nationalId, $marketer): MerchantProfile {
             $this->nationalIds->claim($nationalId, $user, 'merchant_profile');
+
+            $attribution = $this->attributionFor($user, $existing, $marketer);
 
             $attributes = [
                 'type' => $type,
@@ -74,7 +78,7 @@ final class MerchantProfileService
                 'review_note' => null,
                 'reviewed_by_id' => null,
                 'reviewed_at' => null,
-            ];
+            ] + $attribution;
 
             if ($existing !== null) {
                 $existing->update($attributes);
@@ -83,10 +87,42 @@ final class MerchantProfileService
                 $profile = MerchantProfile::query()->create($attributes + ['user_id' => $user->getKey()]);
             }
 
-            $this->audit->log('merchant.profile.submitted', ['type' => $type], $profile);
+            $changes = ['type' => $type];
+
+            if ($attribution !== []) {
+                $changes['marketer_id'] = $attribution['marketer_id'];
+                $changes['attribution_code'] = $attribution['attribution_code'];
+            }
+
+            $this->audit->log('merchant.profile.submitted', $changes, $profile);
 
             return $profile;
         });
+    }
+
+    /**
+     * The referral snapshot written onto a profile: the marketer who brought the account, the
+     * code they used, and when. An existing attribution is never overwritten — a resubmission
+     * from a browser without the link keeps the marketer who was recorded first — and a marketer
+     * cannot attribute their own store.
+     *
+     * @return array{marketer_id?: int, attribution_code?: string, attributed_at?: Carbon}
+     */
+    private function attributionFor(User $user, ?MerchantProfile $existing, ?User $marketer): array
+    {
+        if ($marketer === null || $existing?->marketer_id !== null) {
+            return [];
+        }
+
+        if ($marketer->getKey() === $user->getKey()) {
+            return [];
+        }
+
+        return [
+            'marketer_id' => (int) $marketer->getKey(),
+            'attribution_code' => (string) $marketer->referral_code,
+            'attributed_at' => now(),
+        ];
     }
 
     /** Approval grants the role; the audit row records who decided and what changed. */

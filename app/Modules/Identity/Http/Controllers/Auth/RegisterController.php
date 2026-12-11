@@ -9,6 +9,7 @@ use App\Modules\Admin\Application\AuditLogger;
 use App\Modules\Identity\Application\OtpService;
 use App\Modules\Identity\Domain\Exceptions\OtpException;
 use App\Modules\Identity\Domain\RoleCode;
+use App\Shared\Attribution\MarketerAttribution;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -34,10 +35,15 @@ final class RegisterController
     public function __construct(
         private readonly OtpService $otp,
         private readonly AuditLogger $audit,
+        private readonly MarketerAttribution $attribution,
     ) {}
 
-    public function show(): View
+    public function show(Request $request): View
     {
+        // A marketer link can point straight here (`/register?ref=CODE`); the session carries it
+        // through the mobile and code steps to the account creation below.
+        $this->attribution->remember($request->query('ref'));
+
         return view('identity::auth.register');
     }
 
@@ -101,7 +107,12 @@ final class RegisterController
             throw ValidationException::withMessages(['code' => $e->messageFa()]);
         }
 
-        $user = DB::transaction(function () use ($mobile, $data): User {
+        // The marketer who brought this account is stored on the account itself, so the store
+        // application may follow later, in another browser, and still carry the attribution
+        // (پیوست ۵ بند ۱). Nothing is stored when the visitor arrived without a link.
+        $marketer = $this->attribution->current();
+
+        $user = DB::transaction(function () use ($mobile, $data, $marketer): User {
             $user = User::query()->create([
                 'name' => $data['name'],
                 'email' => $data['email'] ?? null,
@@ -112,7 +123,11 @@ final class RegisterController
                 'is_active' => true,
             ]);
 
-            $user->forceFill(['mobile_verified_at' => now()])->save();
+            $user->forceFill([
+                'mobile_verified_at' => now(),
+                'referred_by_marketer_id' => $marketer?->getKey(),
+            ])->save();
+
             $user->assignRole(RoleCode::Consumer);
 
             return $user;

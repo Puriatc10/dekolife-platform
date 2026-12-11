@@ -27,7 +27,7 @@
             <thead>
             <tr>
                 <th>#</th><th>نوع</th><th>کسب‌وکار</th><th>متقاضی</th><th>موبایل</th>
-                <th>استان/شهر</th><th>وضعیت</th><th>تصمیم</th>
+                <th>استان/شهر</th><th>بازاریاب</th><th>وضعیت</th><th>تصمیم</th>
             </tr>
             </thead>
             <tbody>
@@ -39,6 +39,14 @@
                     <td>{{ $profile->user?->name }}<div class="muted" style="margin:2px 0 0;">{{ $profile->user?->email }}</div></td>
                     <td>{{ $profile->user?->mobile }}</td>
                     <td>{{ trim(($profile->province ?? '').' / '.($profile->city ?? ''), ' /') ?: '—' }}</td>
+                    <td>
+                        @if ($profile->marketer)
+                            {{ $profile->marketer->name }}
+                            <div class="muted" style="margin:2px 0 0;font-family:monospace;">{{ $profile->attribution_code }}</div>
+                        @else
+                            —
+                        @endif
+                    </td>
                     <td>
                         <span class="tag {{ $profile->status }}">
                             {{ ['pending' => 'در انتظار', 'approved' => 'تأییدشده', 'rejected' => 'ردشده'][$profile->status] ?? $profile->status }}

@@ -29,7 +29,7 @@ final class MerchantReviewController
         return view('merchants::admin.review', [
             'status' => $status,
             'profiles' => MerchantProfile::query()
-                ->with('user')
+                ->with(['user', 'marketer'])
                 ->when(
                     in_array($status, [MerchantProfile::STATUS_PENDING, MerchantProfile::STATUS_APPROVED, MerchantProfile::STATUS_REJECTED], true),
                     fn ($q) => $q->where('status', $status),

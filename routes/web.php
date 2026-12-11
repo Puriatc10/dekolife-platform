@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Http\Controllers\HealthController;
+use App\Http\Controllers\PwaController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -14,6 +15,10 @@ use Illuminate\Support\Facades\Route;
  */
 
 Route::get('/health', HealthController::class)->name('health');
+
+// Installable-PWA manifest. A route, not a static file: the web server's mime table has no
+// entry for `.webmanifest`, and a manifest served as octet-stream is ignored by browsers.
+Route::get('/manifest.webmanifest', [PwaController::class, 'manifest'])->name('pwa.manifest');
 
 Route::get('/', function () {
     return view('welcome');
