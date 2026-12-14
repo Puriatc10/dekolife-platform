@@ -56,15 +56,6 @@ final class StartPayment
             ? 'order:'.$order->getKey().':payment'
             : $idempotencyKey;
 
-        $existing = Payment::query()
-            ->where('order_id', $order->getKey())
-            ->where('idempotency_key', $key)
-            ->first();
-
-        if ($existing !== null) {
-            return $existing;
-        }
-
         try {
             $payment = $this->commands->run(function () use ($buyer, $order, $key): Payment {
                 $locked = Order::query()->whereKey($order->getKey())->lockForUpdate()->firstOrFail();
@@ -73,7 +64,11 @@ final class StartPayment
                     abort(404);
                 }
 
-                if (! $locked->isAwaitingPayment() || $locked->expires_at->isPast()) {
+                if (
+                    ! $locked->isAwaitingPayment()
+                    || $locked->expires_at->isPast()
+                    || (int) $locked->grand_total_amount <= 0
+                ) {
                     throw new PaymentConflictException(
                         'این سفارش در وضعیت قابل پرداخت نیست.',
                         'order_not_payable',
@@ -107,12 +102,21 @@ final class StartPayment
                 ]);
             });
         } catch (UniqueConstraintViolationException) {
-            return Payment::query()
+            $payment = Payment::query()
                 ->where('order_id', $order->getKey())
                 ->where('idempotency_key', $key)
                 ->firstOrFail();
         }
 
+        if ($payment->status === Payment::STATUS_INITIATED && $payment->authority === null) {
+            return $this->initiate($payment);
+        }
+
+        return $payment->fresh();
+    }
+
+    private function initiate(Payment $payment): Payment
+    {
         $driver = $this->gateways->for($payment->gateway_key);
 
         $initiation = $driver->initiate(new GatewayIntent(

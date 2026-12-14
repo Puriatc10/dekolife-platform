@@ -68,8 +68,9 @@ final class ZarinpalGateway implements GatewayDriver
         $code = is_array($data) ? (int) ($data['code'] ?? 0) : 0;
 
         // 100 = captured now, 101 = already verified for this same intent.
-        if (($code === 100 || $code === 101) && isset($data['ref_id'])) {
-            return GatewayResult::captured($intent->amount, (string) $data['ref_id']);
+        $refId = is_array($data) ? ($data['ref_id'] ?? null) : null;
+        if (($code === 100 || $code === 101) && (is_string($refId) || is_int($refId)) && (string) $refId !== '') {
+            return GatewayResult::captured($intent->amount, (string) $refId);
         }
 
         if ($response->serverError()) {

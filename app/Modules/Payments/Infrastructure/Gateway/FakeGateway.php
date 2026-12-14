@@ -9,6 +9,7 @@ use App\Modules\Payments\Domain\GatewayInitiation;
 use App\Modules\Payments\Domain\GatewayIntent;
 use App\Modules\Payments\Domain\GatewayResult;
 use Illuminate\Support\Facades\DB;
+use RuntimeException;
 
 /**
  * A deterministic gateway that needs no network and no credentials.
@@ -23,6 +24,13 @@ use Illuminate\Support\Facades\DB;
  */
 final class FakeGateway implements GatewayDriver
 {
+    public function __construct()
+    {
+        if (app()->environment('production')) {
+            throw new RuntimeException('درایور ساختگی پرداخت در محیط تولید غیرفعال است.');
+        }
+    }
+
     public function key(): string
     {
         return 'fake';
