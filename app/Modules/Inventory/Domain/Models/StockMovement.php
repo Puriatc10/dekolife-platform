@@ -17,6 +17,7 @@ use Illuminate\Support\Carbon;
  *
  * @property int $id
  * @property int $stock_item_id
+ * @property int|null $reservation_id
  * @property int $product_id
  * @property int|null $variant_id
  * @property int $warehouse_id
@@ -26,6 +27,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $note
  * @property int|null $actor_id
  * @property int $on_hand_after
+ * @property int $reserved_after
  * @property Carbon $created_at
  */
 final class StockMovement extends Model
@@ -55,8 +57,8 @@ final class StockMovement extends Model
     public $timestamps = false;
 
     protected $fillable = [
-        'stock_item_id', 'product_id', 'variant_id', 'warehouse_id', 'delta',
-        'reason_code', 'reference', 'note', 'actor_id', 'on_hand_after', 'created_at',
+        'stock_item_id', 'reservation_id', 'product_id', 'variant_id', 'warehouse_id', 'delta',
+        'reason_code', 'reference', 'note', 'actor_id', 'on_hand_after', 'reserved_after', 'created_at',
     ];
 
     protected function casts(): array
