@@ -6,6 +6,8 @@ namespace App\Modules\Payments\Application;
 
 use App\Modules\Payments\Domain\Models\Payment;
 use App\Modules\Payments\Domain\Models\PaymentRefund;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
@@ -23,19 +25,34 @@ final class RequestRefund
 {
     public function request(Payment $payment, int $amount, string $reason): PaymentRefund
     {
-        $refund = PaymentRefund::query()->firstOrCreate(
-            ['payment_id' => $payment->getKey()],
-            [
-                'public_id' => (string) Str::ulid(),
-                'order_id' => (int) $payment->order_id,
-                'amount' => $amount,
-                'reason_code' => $reason,
-                'status' => PaymentRefund::STATUS_REQUESTED,
-                'reference' => 'refund:'.$payment->getKey().':'.$reason,
-                'requested_at' => now(),
-            ],
-        );
+        return DB::transaction(function () use ($payment, $amount, $reason): PaymentRefund {
+            Payment::query()->whereKey($payment->getKey())->lockForUpdate()->first();
 
-        return $refund;
+            $existing = PaymentRefund::query()
+                ->where('payment_id', $payment->getKey())
+                ->lockForUpdate()
+                ->first();
+
+            if ($existing !== null) {
+                return $existing;
+            }
+
+            try {
+                return PaymentRefund::query()->create([
+                    'public_id' => (string) Str::ulid(),
+                    'payment_id' => $payment->getKey(),
+                    'order_id' => (int) $payment->order_id,
+                    'amount' => $amount,
+                    'reason_code' => $reason,
+                    'status' => PaymentRefund::STATUS_REQUESTED,
+                    'reference' => 'refund:'.$payment->getKey().':'.$reason,
+                    'requested_at' => now(),
+                ]);
+            } catch (UniqueConstraintViolationException) {
+                return PaymentRefund::query()
+                    ->where('payment_id', $payment->getKey())
+                    ->firstOrFail();
+            }
+        });
     }
 }

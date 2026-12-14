@@ -32,6 +32,8 @@ use App\Shared\Commerce\TransactionalCommand;
  */
 final class HandlePaymentCallback
 {
+    private ?OrderPaid $pendingPaidEvent = null;
+
     public function __construct(
         private readonly GatewayRegistry $gateways,
         private readonly ReservationService $reservations,
@@ -45,7 +47,14 @@ final class HandlePaymentCallback
      */
     public function handle(array $payload): CallbackOutcome
     {
-        $reference = trim((string) ($payload['reference'] ?? ''));
+        $rawReference = $payload['reference'] ?? '';
+        $reference = is_string($rawReference) || is_int($rawReference)
+            ? trim((string) $rawReference)
+            : '';
+
+        if (strlen($reference) > 64) {
+            $reference = '';
+        }
 
         $payment = $reference === ''
             ? null
@@ -85,14 +94,27 @@ final class HandlePaymentCallback
             return new CallbackOutcome(PaymentCallback::RESULT_REJECTED, (int) $payment->getKey());
         }
 
+        $this->pendingPaidEvent = null;
+
         /** @var CallbackOutcome */
-        return $this->commands->run(
+        $outcome = $this->commands->run(
             fn (): CallbackOutcome => $this->capture((int) $payment->getKey(), $result, $payloadHash),
         );
+
+        /** @var OrderPaid|null $paidEvent */
+        $paidEvent = $this->pendingPaidEvent;
+        $this->pendingPaidEvent = null;
+
+        if ($paidEvent !== null) {
+            event($paidEvent);
+        }
+
+        return $outcome;
     }
 
     private function capture(int $paymentId, GatewayResult $result, string $payloadHash): CallbackOutcome
     {
+        $this->pendingPaidEvent = null;
         // The mutation target: without this row lock two callbacks both read `unapplied` and
         // both apply the capture. Everything below depends on this read being serialised.
         $payment = Payment::query()->whereKey($paymentId)->lockForUpdate()->firstOrFail();
@@ -199,14 +221,15 @@ final class HandlePaymentCallback
             'amount' => $verifiedAmount,
         ], $payment);
 
-        // ADR-0014 §4.5: emitted once, in the transaction that applied the capture.
-        event(new OrderPaid(
+        // ADR-0014 §4.5: emitted once, after the transaction that applied the capture commits.
+        // Buffered rather than dispatched inline so a 40001 retry cannot emit a phantom event.
+        $this->pendingPaidEvent = new OrderPaid(
             (int) $order->getKey(),
             (int) $payment->getKey(),
             $verifiedAmount,
             $now->toIso8601String(),
             $this->subOrderPayload((int) $order->getKey()),
-        ));
+        );
 
         return $outcome;
     }
