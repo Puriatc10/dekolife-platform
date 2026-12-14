@@ -10,6 +10,7 @@ use App\Modules\Inventory\Domain\Models\StockMovement;
 use App\Modules\Inventory\Domain\Models\StockReservation;
 use App\Modules\Orders\Domain\Models\Order;
 use App\Modules\Orders\Domain\Models\OrderItem;
+use DomainException;
 use Illuminate\Support\Carbon;
 
 /**
@@ -191,6 +192,101 @@ final class ReservationService
                 'created_at' => now(),
             ]);
         }
+    }
+
+    /**
+     * Commit every held reservation of a paid order: the goods physically leave the warehouse.
+     *
+     * `on_hand` and `reserved` both fall by the held quantity, so `on_hand >= reserved` stays
+     * true and the sale is evidence, not a counter guess. Rows are locked on the same ladder
+     * as checkout and release — stock ids ascending, then reservations ascending — because the
+     * capture command holds the parent order lock and races the expiry sweep.
+     *
+     * Called only after the payment lock confirmed this capture is the one being applied, so a
+     * replay never reaches here; a reservation that is no longer `held` is skipped rather than
+     * deducted twice, and the movement reference `reservation:{id}:commit` is unique.
+     */
+    public function commitForOrder(Order $order): void
+    {
+        $stockItemIds = StockReservation::query()
+            ->where('order_id', $order->getKey())
+            ->distinct()
+            ->pluck('stock_item_id')
+            ->map(static fn ($id): int => (int) $id)
+            ->sort(SORT_NUMERIC)
+            ->values()
+            ->all();
+
+        $stockRows = $this->lockAscending($stockItemIds);
+
+        $reservations = StockReservation::query()
+            ->where('order_id', $order->getKey())
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get();
+
+        foreach ($reservations as $reservation) {
+            if (! $reservation->isHeld()) {
+                continue;
+            }
+
+            $stockItem = $stockRows[(int) $reservation->stock_item_id] ?? null;
+
+            if ($stockItem === null) {
+                throw new DomainException('ردیف موجودی این رزرو پیدا نشد.');
+            }
+
+            $onHand = $stockItem->on_hand - $reservation->quantity;
+            $reserved = $stockItem->reserved - $reservation->quantity;
+
+            if ($onHand < 0 || $reserved < 0) {
+                throw new DomainException('ثبت فروش نمی‌تواند موجودی انبار را منفی کند.');
+            }
+
+            $stockItem->forceFill(['on_hand' => $onHand, 'reserved' => $reserved])->save();
+
+            $reservation->forceFill([
+                'status' => StockReservation::STATUS_COMMITTED,
+                'committed_at' => now(),
+                'updated_at' => now(),
+            ])->save();
+
+            StockMovement::query()->create([
+                'stock_item_id' => $stockItem->getKey(),
+                'reservation_id' => $reservation->getKey(),
+                'product_id' => $stockItem->product_id,
+                'variant_id' => $stockItem->variant_id,
+                'warehouse_id' => $stockItem->warehouse_id,
+                'delta' => -$reservation->quantity,
+                'reason_code' => StockMovement::REASON_SALE,
+                'reference' => 'reservation:'.$reservation->getKey().':commit',
+                'note' => 'ثبت فروش پس از پرداخت',
+                'actor_id' => $order->buyer_user_id,
+                'on_hand_after' => $onHand,
+                'reserved_after' => $reserved,
+                'created_at' => now(),
+            ]);
+        }
+    }
+
+    /**
+     * Whether every reservation of the order is still `held` — the capture's eligibility check.
+     *
+     * An order with no reservations is not live either: without a hold there is nothing to
+     * commit, so the money is a late capture and is refunded.
+     */
+    public function allHeldFor(Order $order): bool
+    {
+        $total = StockReservation::query()->where('order_id', $order->getKey())->count();
+
+        if ($total === 0) {
+            return false;
+        }
+
+        return StockReservation::query()
+            ->where('order_id', $order->getKey())
+            ->where('status', StockReservation::STATUS_HELD)
+            ->count() === $total;
     }
 
     /**

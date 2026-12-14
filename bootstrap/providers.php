@@ -9,6 +9,7 @@ use App\Modules\Loyalty\Providers\LoyaltyServiceProvider;
 use App\Modules\Merchants\Providers\MerchantsServiceProvider;
 use App\Modules\Notifications\Providers\NotificationsServiceProvider;
 use App\Modules\Orders\Providers\OrdersServiceProvider;
+use App\Modules\Payments\Providers\PaymentsServiceProvider;
 use App\Modules\Pricing\Providers\PricingServiceProvider;
 use App\Modules\Users\Providers\UsersServiceProvider;
 use App\Providers\AppServiceProvider;
@@ -28,5 +29,6 @@ return [
     LoyaltyServiceProvider::class,
     CartServiceProvider::class,
     OrdersServiceProvider::class,
+    PaymentsServiceProvider::class,
     AdminServiceProvider::class,
 ];
