@@ -6,6 +6,7 @@ namespace App\Modules\Payments\Application;
 
 use App\Modules\Admin\Application\AuditLogger;
 use App\Modules\Inventory\Application\ReservationService;
+use App\Modules\Orders\Application\OrderStatusProjector;
 use App\Modules\Orders\Domain\Events\OrderPaid;
 use App\Modules\Orders\Domain\Models\Order;
 use App\Modules\Orders\Domain\Models\OrderStatusHistory;
@@ -40,6 +41,7 @@ final class HandlePaymentCallback
         private readonly RequestRefund $refunds,
         private readonly AuditLogger $audit,
         private readonly TransactionalCommand $commands,
+        private readonly OrderStatusProjector $projector,
     ) {}
 
     /**
@@ -178,19 +180,40 @@ final class HandlePaymentCallback
 
         $now = now();
 
+        $paidSubOrders = SubOrder::query()
+            ->where('order_id', $order->getKey())
+            ->where('status', SubOrder::STATUS_AWAITING_PAYMENT)
+            ->orderBy('id')
+            ->get();
+
+        foreach ($paidSubOrders as $subOrder) {
+            $subOrder->forceFill([
+                'status' => SubOrder::STATUS_PAID,
+                'updated_at' => $now,
+            ])->save();
+
+            OrderStatusHistory::query()->create([
+                'order_id' => $order->getKey(),
+                'sub_order_id' => $subOrder->getKey(),
+                'from_status' => SubOrder::STATUS_AWAITING_PAYMENT,
+                'to_status' => SubOrder::STATUS_PAID,
+                'actor_type' => OrderStatusHistory::ACTOR_SYSTEM,
+                'reason_code' => 'payment_captured',
+                'transition_key' => 'sub_order:'.$subOrder->getKey().':payment_captured',
+                'occurred_at' => $now,
+            ]);
+        }
+
+        $parentStatus = $this->projector->forOrder($order);
+
         $order->forceFill([
-            'status' => Order::STATUS_PAID,
+            'status' => $parentStatus,
             'payment_status' => Order::PAYMENT_PAID,
             'paid_amount' => $verifiedAmount,
             'paid_at' => $now,
             'lock_version' => $order->lock_version + 1,
             'updated_at' => $now,
         ])->save();
-
-        SubOrder::query()
-            ->where('order_id', $order->getKey())
-            ->where('status', SubOrder::STATUS_AWAITING_PAYMENT)
-            ->update(['status' => SubOrder::STATUS_AWAITING_CONFIRMATION, 'updated_at' => $now]);
 
         OrderStatusHistory::query()->create([
             'order_id' => $order->getKey(),

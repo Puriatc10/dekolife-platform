@@ -34,6 +34,8 @@ final class PaymentRefund extends Model
 
     public const REASON_MISMATCH = 'mismatch';
 
+    public const REASON_CANCELLATION = 'cancellation';
+
     public const STATUS_REQUESTED = 'requested';
 
     public const STATUS_COMPLETED = 'completed';
