@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Modules\Merchants\Http\Controllers\MarketerCommissionController;
 use App\Modules\Merchants\Http\Controllers\MarketerReferralController;
 use App\Modules\Merchants\Http\Controllers\MerchantProfileController;
 use App\Modules\Merchants\Http\Controllers\ReferralController;
@@ -35,3 +36,14 @@ Route::middleware(['web', 'auth', 'password.changed'])
 Route::middleware(['web', 'auth', 'password.changed', 'active-role:marketer'])
     ->get('marketer/referral', [MarketerReferralController::class, 'show'])
     ->name('marketer.referral');
+
+// The marketer's own commission records (پیوست ۶ بند ۳). Ownership is scoped in the query,
+// so another marketer's record is a 404.
+Route::middleware(['web', 'auth', 'password.changed', 'active-role:marketer'])
+    ->name('marketer.commissions.')
+    ->group(function (): void {
+        Route::get('marketer/commissions', [MarketerCommissionController::class, 'index'])
+            ->name('index');
+        Route::get('marketer/commissions/{commission}', [MarketerCommissionController::class, 'show'])
+            ->name('show');
+    });

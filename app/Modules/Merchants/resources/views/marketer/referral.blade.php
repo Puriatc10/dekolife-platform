@@ -9,6 +9,12 @@
         کند به نام شما ثبت می‌شود و تا زمان تأیید ادمین در فهرست پایین دیده می‌شود.
         مبلغ کمیسیون در فاز پرداخت محاسبه می‌شود.
     </p>
+    <p style="margin-top:10px;">
+        <a href="{{ route('marketer.commissions.index') }}"
+           style="display:inline-block;padding:8px 14px;border-radius:8px;background:#2563eb;color:#fff;text-decoration:none;font-size:.85rem;">
+            کمیسیون‌های من
+        </a>
+    </p>
 @endsection
 
 @section('content')

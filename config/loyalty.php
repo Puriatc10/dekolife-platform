@@ -26,4 +26,10 @@ return [
         ],
     ],
 
+    // Simple amount-based accrual on a paid invoice: 1 point per N Toman of the paid total.
+    // Admin-editable later; the default lives here so no magic number sits in the listener.
+    'accrual' => [
+        'toman_per_point' => 10_000,
+    ],
+
 ];
