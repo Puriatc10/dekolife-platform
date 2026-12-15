@@ -64,6 +64,7 @@ final class MarketerAttribution
 
         return User::query()
             ->where('referral_code', $normalised)
+            ->where('is_active', true)
             ->whereHas('roles', static fn ($query) => $query->where('code', RoleCode::Marketer->value))
             ->first();
     }
@@ -111,6 +112,7 @@ final class MarketerAttribution
     {
         return User::query()
             ->whereKey($id)
+            ->where('is_active', true)
             ->whereHas('roles', static fn ($query) => $query->where('code', RoleCode::Marketer->value))
             ->first();
     }

@@ -6,6 +6,7 @@ namespace App\Shared;
 
 use InvalidArgumentException;
 use JsonSerializable;
+use OverflowException;
 use Stringable;
 
 /**
@@ -62,9 +63,53 @@ final readonly class Money implements JsonSerializable, Stringable
             throw new InvalidArgumentException('Basis points must not be negative.');
         }
 
-        $product = $this->amount * $basisPoints;
+        if ($basisPoints === 0 || $this->amount === 0) {
+            return self::zero();
+        }
 
-        return new self(intdiv($product + 5000, 10000));
+        if ($this->amount > 0 && $this->amount <= intdiv(PHP_INT_MAX - 5000, $basisPoints)) {
+            return new self(intdiv($this->amount * $basisPoints + 5000, 10000));
+        }
+
+        if ($this->amount < 0) {
+            if ($this->amount >= intdiv(PHP_INT_MIN + 5000, $basisPoints)) {
+                return new self(intdiv($this->amount * $basisPoints + 5000, 10000));
+            }
+
+            throw new OverflowException('Money percentage calculation overflowed integer range.');
+        }
+
+        return new self(self::proportional($this->amount, $basisPoints, 10000));
+    }
+
+    /**
+     * Proportional half-up integer scaling `round(amount * numerator / denominator)` without
+     * 64-bit intermediate overflow.
+     */
+    public static function proportional(int $amount, int $numerator, int $denominator): int
+    {
+        if ($amount < 0 || $numerator < 0 || $denominator <= 0) {
+            throw new InvalidArgumentException('Proportional arguments must be non-negative with a positive denominator.');
+        }
+
+        if ($amount === 0 || $numerator === 0) {
+            return 0;
+        }
+
+        $half = intdiv($denominator, 2);
+
+        if ($amount <= intdiv(PHP_INT_MAX - $half, $numerator)) {
+            return intdiv($amount * $numerator + $half, $denominator);
+        }
+
+        $scaled = bcmul((string) $amount, (string) $numerator, 0);
+        $rounded = bcdiv(bcadd($scaled, (string) $half, 0), (string) $denominator, 0);
+
+        if (bccomp($rounded, (string) PHP_INT_MAX, 0) > 0) {
+            throw new OverflowException('Money proportional calculation overflowed integer range.');
+        }
+
+        return (int) $rounded;
     }
 
     /**
