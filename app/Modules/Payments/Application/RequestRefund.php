@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Modules\Payments\Application;
 
+use App\Modules\Orders\Application\OrderRewardsReversal;
+use App\Modules\Orders\Domain\Models\Order;
 use App\Modules\Payments\Domain\Models\Payment;
 use App\Modules\Payments\Domain\Models\PaymentRefund;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -18,15 +20,22 @@ use Illuminate\Support\Str;
  * outside the capture transaction later. The deterministic `reference` gives Finance the same
  * idempotency key a retried posting needs.
  *
+ * When the refunded payment is the applied capture of a paid order, the order's points and
+ * pending commissions are reversed once with their own unique keys. A late capture or a
+ * mismatch is not the applied payment of a paid order, so it creates no reward and no
+ * reversal.
+ *
  * The row is an *instruction*: the provider call and its `completed`/`pending_manual` outcome
  * belong to the refund worker, not to the callback that discovered the money.
  */
 final class RequestRefund
 {
+    public function __construct(private readonly OrderRewardsReversal $rewards) {}
+
     public function request(Payment $payment, int $amount, string $reason): PaymentRefund
     {
         return DB::transaction(function () use ($payment, $amount, $reason): PaymentRefund {
-            Payment::query()->whereKey($payment->getKey())->lockForUpdate()->first();
+            $locked = Payment::query()->whereKey($payment->getKey())->lockForUpdate()->first();
 
             $existing = PaymentRefund::query()
                 ->where('payment_id', $payment->getKey())
@@ -34,11 +43,13 @@ final class RequestRefund
                 ->first();
 
             if ($existing !== null) {
+                $this->reversePaidOrderRewards($locked);
+
                 return $existing;
             }
 
             try {
-                return PaymentRefund::query()->create([
+                $refund = PaymentRefund::query()->create([
                     'public_id' => (string) Str::ulid(),
                     'payment_id' => $payment->getKey(),
                     'order_id' => (int) $payment->order_id,
@@ -49,10 +60,30 @@ final class RequestRefund
                     'requested_at' => now(),
                 ]);
             } catch (UniqueConstraintViolationException) {
-                return PaymentRefund::query()
+                $refund = PaymentRefund::query()
                     ->where('payment_id', $payment->getKey())
                     ->firstOrFail();
             }
+
+            $this->reversePaidOrderRewards($locked);
+
+            return $refund;
         });
+    }
+
+    private function reversePaidOrderRewards(?Payment $payment): void
+    {
+        if ($payment === null || $payment->application_status !== Payment::APPLICATION_APPLIED) {
+            return;
+        }
+
+        $order = Order::query()
+            ->whereKey($payment->order_id)
+            ->where('payment_status', Order::PAYMENT_PAID)
+            ->first();
+
+        if ($order !== null) {
+            $this->rewards->reverseForOrder($order);
+        }
     }
 }
