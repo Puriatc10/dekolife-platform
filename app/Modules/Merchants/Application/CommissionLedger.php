@@ -5,12 +5,15 @@ declare(strict_types=1);
 namespace App\Modules\Merchants\Application;
 
 use App\Models\User;
+use App\Modules\Identity\Domain\RoleCode;
 use App\Modules\Merchants\Domain\Models\Commission;
 use App\Modules\Merchants\Domain\Models\MerchantProfile;
 use App\Modules\Orders\Domain\Events\OrderPaid;
 use App\Modules\Orders\Domain\Models\Order;
+use App\Modules\Orders\Domain\Models\SubOrder;
 use App\Shared\Money;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\DB;
 
 /**
  * The only writer of `mer_commissions`.
@@ -28,32 +31,40 @@ final class CommissionLedger
      */
     public function credit(OrderPaid $event): array
     {
-        $order = Order::query()->whereKey($event->orderId)->first();
+        return DB::transaction(function () use ($event): array {
+            $order = Order::query()->whereKey($event->orderId)->lockForUpdate()->first();
 
-        if ($order === null) {
-            return [];
-        }
-
-        $buyerId = (int) $order->buyer_user_id;
-        $basisPoints = $this->basisPoints();
-        $created = [];
-
-        foreach ($event->subOrders as $subOrder) {
-            $commission = $this->creditSubOrder(
-                (int) $event->orderId,
-                $buyerId,
-                (int) $subOrder['sub_order_id'],
-                (int) $subOrder['seller_user_id'],
-                (int) $subOrder['total_amount'],
-                $basisPoints,
-            );
-
-            if ($commission !== null) {
-                $created[] = $commission;
+            if ($order === null) {
+                return [];
             }
-        }
 
-        return $created;
+            $buyerId = (int) $order->buyer_user_id;
+            $basisPoints = $this->basisPoints();
+            $created = [];
+
+            foreach ($event->subOrders as $subOrder) {
+                $commission = $this->creditSubOrder(
+                    (int) $event->orderId,
+                    $buyerId,
+                    (int) $subOrder['sub_order_id'],
+                    (int) $subOrder['seller_user_id'],
+                    (int) $subOrder['total_amount'],
+                    $basisPoints,
+                );
+
+                if ($commission !== null) {
+                    $created[] = $commission;
+                }
+            }
+
+            $refundedAmount = $order->effectiveRefundedAmount();
+
+            if ($refundedAmount > 0 && $created !== []) {
+                $this->reverseLockedOrder($order, $refundedAmount, (int) $event->orderId);
+            }
+
+            return $created;
+        });
     }
 
     /**
@@ -61,23 +72,54 @@ final class CommissionLedger
      *
      * @return array<int, Commission>
      */
-    public function reverseForOrder(int $orderId): array
+    public function reverseForOrder(int $orderId, ?int $refundAmount = null): array
     {
+        return DB::transaction(function () use ($orderId, $refundAmount): array {
+            $order = Order::query()->whereKey($orderId)->lockForUpdate()->first();
+
+            return $this->reverseLockedOrder($order, $refundAmount, $orderId);
+        });
+    }
+
+    /**
+     * @return array<int, Commission>
+     */
+    private function reverseLockedOrder(?Order $order, ?int $refundAmount, int $orderId): array
+    {
+        $effectiveRefund = $refundAmount ?? ($order !== null && $order->effectiveRefundedAmount() > 0
+            ? $order->effectiveRefundedAmount()
+            : null);
+
+        if ($effectiveRefund !== null && $effectiveRefund <= 0) {
+            return [];
+        }
+
         $awards = Commission::query()
             ->where('order_id', $orderId)
             ->where('entry_type', Commission::ENTRY_AWARD)
             ->orderBy('id')
             ->get();
 
+        $paidAmount = $order === null ? 0 : (int) $order->paid_amount;
         $reversed = [];
 
         foreach ($awards as $award) {
+            $awardAmount = (int) $award->amount;
+
+            $reverseAmount = $effectiveRefund === null || $paidAmount <= 0 || $effectiveRefund >= $paidAmount
+                ? $awardAmount
+                : min($awardAmount, Money::proportional($awardAmount, $effectiveRefund, $paidAmount));
+
+            if ($reverseAmount <= 0) {
+                continue;
+            }
+
             $reversed[] = $this->post([
                 'marketer_user_id' => $award->marketer_user_id,
                 'order_id' => $award->order_id,
                 'sub_order_id' => $award->sub_order_id,
                 'seller_user_id' => $award->seller_user_id,
-                'amount' => -$award->amount,
+                'amount' => -$reverseAmount,
                 'entry_type' => Commission::ENTRY_REVERSE,
                 'status' => Commission::STATUS_REVERSED,
                 'rate_basis_points' => $award->rate_basis_points,
@@ -98,7 +140,7 @@ final class CommissionLedger
         int $netTotal,
         int $basisPoints,
     ): ?Commission {
-        $marketerId = $this->marketerIdFor($buyerId, $sellerId);
+        $marketerId = $this->marketerIdFor($buyerId, $sellerId, $subOrderId);
 
         if ($marketerId === null) {
             return null;
@@ -127,14 +169,23 @@ final class CommissionLedger
 
     /**
      * The seller's store/supplier attribution first, then the buyer's registration referral.
-     * A marketer who is the buyer or the seller of the sub-order earns nothing.
+     * A marketer who is the buyer or the seller of the sub-order, or no longer an active
+     * marketer, earns nothing.
      */
-    private function marketerIdFor(int $buyerId, int $sellerId): ?int
+    private function marketerIdFor(int $buyerId, int $sellerId, int $subOrderId): ?int
     {
+        $sellerRoleCode = SubOrder::query()->whereKey($subOrderId)->value('seller_role_code');
+
         $sellerMarketerId = MerchantProfile::query()
             ->where('user_id', $sellerId)
+            ->where('status', '!=', MerchantProfile::STATUS_REJECTED)
+            ->when(
+                in_array($sellerRoleCode, ['store', 'supplier'], true),
+                static fn ($query) => $query->where('type', $sellerRoleCode),
+            )
             ->whereNotNull('marketer_id')
-            ->orderByDesc('id')
+            ->orderByRaw('CASE WHEN status = ? THEN 0 ELSE 1 END', [MerchantProfile::STATUS_APPROVED])
+            ->orderBy('id')
             ->value('marketer_id');
 
         $candidate = $sellerMarketerId !== null
@@ -145,7 +196,13 @@ final class CommissionLedger
             return null;
         }
 
-        if (! User::query()->whereKey($candidate)->exists()) {
+        $eligible = User::query()
+            ->whereKey($candidate)
+            ->where('is_active', true)
+            ->whereHas('roles', static fn ($query) => $query->where('code', RoleCode::Marketer->value))
+            ->exists();
+
+        if (! $eligible) {
             return null;
         }
 

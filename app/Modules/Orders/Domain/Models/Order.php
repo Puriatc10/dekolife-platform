@@ -70,6 +70,10 @@ final class Order extends Model
 
     public const PAYMENT_PAID = 'paid';
 
+    public const PAYMENT_PARTIALLY_REFUNDED = 'partially_refunded';
+
+    public const PAYMENT_REFUNDED = 'refunded';
+
     public const FULFILMENT_UNFULFILLED = 'unfulfilled';
 
     protected $table = 'ord_orders';
@@ -146,5 +150,14 @@ final class Order extends Model
     public function isAwaitingPayment(): bool
     {
         return $this->status === self::STATUS_AWAITING_PAYMENT;
+    }
+
+    public function effectiveRefundedAmount(): int
+    {
+        if ((int) $this->refunded_amount > 0) {
+            return (int) $this->refunded_amount;
+        }
+
+        return $this->payment_status === self::PAYMENT_REFUNDED ? (int) $this->paid_amount : 0;
     }
 }

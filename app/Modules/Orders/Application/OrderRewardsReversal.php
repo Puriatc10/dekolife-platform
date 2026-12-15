@@ -7,6 +7,7 @@ namespace App\Modules\Orders\Application;
 use App\Modules\Loyalty\Application\OrderPoints;
 use App\Modules\Merchants\Application\CommissionLedger;
 use App\Modules\Orders\Domain\Models\Order;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Reverses an order's reward postings once when the order is refunded or cancelled.
@@ -22,11 +23,25 @@ final class OrderRewardsReversal
         private readonly CommissionLedger $commissions,
     ) {}
 
-    public function reverseForOrder(Order|int $order): void
+    public function reverseForOrder(Order|int $order, ?int $refundAmount = null): void
     {
         $orderId = $order instanceof Order ? (int) $order->getKey() : $order;
 
-        $this->points->reverseForOrder($orderId);
-        $this->commissions->reverseForOrder($orderId);
+        DB::transaction(function () use ($orderId, $refundAmount): void {
+            $locked = Order::query()->whereKey($orderId)->lockForUpdate()->first();
+
+            if ($locked !== null && (int) $locked->paid_amount > 0 && (int) $locked->refunded_amount === 0) {
+                $recorded = $refundAmount === null
+                    ? (int) $locked->paid_amount
+                    : max(0, min((int) $locked->paid_amount, $refundAmount));
+
+                if ($recorded > 0) {
+                    $locked->forceFill(['refunded_amount' => $recorded])->save();
+                }
+            }
+
+            $this->points->reverseForOrder($orderId, $refundAmount);
+            $this->commissions->reverseForOrder($orderId, $refundAmount);
+        });
     }
 }

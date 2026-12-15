@@ -45,5 +45,6 @@ Route::middleware(['web', 'auth', 'password.changed', 'active-role:marketer'])
         Route::get('marketer/commissions', [MarketerCommissionController::class, 'index'])
             ->name('index');
         Route::get('marketer/commissions/{commission}', [MarketerCommissionController::class, 'show'])
+            ->whereNumber('commission')
             ->name('show');
     });

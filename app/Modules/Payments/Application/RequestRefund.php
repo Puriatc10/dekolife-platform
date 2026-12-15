@@ -43,7 +43,7 @@ final class RequestRefund
                 ->first();
 
             if ($existing !== null) {
-                $this->reversePaidOrderRewards($locked);
+                $this->reversePaidOrderRewards($locked, (int) $existing->amount);
 
                 return $existing;
             }
@@ -65,13 +65,13 @@ final class RequestRefund
                     ->firstOrFail();
             }
 
-            $this->reversePaidOrderRewards($locked);
+            $this->reversePaidOrderRewards($locked, (int) $refund->amount);
 
             return $refund;
         });
     }
 
-    private function reversePaidOrderRewards(?Payment $payment): void
+    private function reversePaidOrderRewards(?Payment $payment, int $refundAmount): void
     {
         if ($payment === null || $payment->application_status !== Payment::APPLICATION_APPLIED) {
             return;
@@ -79,11 +79,11 @@ final class RequestRefund
 
         $order = Order::query()
             ->whereKey($payment->order_id)
-            ->where('payment_status', Order::PAYMENT_PAID)
+            ->whereIn('payment_status', [Order::PAYMENT_PAID, Order::PAYMENT_PARTIALLY_REFUNDED, Order::PAYMENT_REFUNDED])
             ->first();
 
         if ($order !== null) {
-            $this->rewards->reverseForOrder($order);
+            $this->rewards->reverseForOrder($order, $refundAmount);
         }
     }
 }
