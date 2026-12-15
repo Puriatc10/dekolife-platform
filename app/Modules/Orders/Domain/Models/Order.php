@@ -55,6 +55,20 @@ final class Order extends Model
 
     public const STATUS_PAID = 'paid';
 
+    public const STATUS_PROCESSING = 'processing';
+
+    public const STATUS_PARTIALLY_CANCELLED = 'partially_cancelled';
+
+    public const STATUS_PARTIALLY_SHIPPED = 'partially_shipped';
+
+    public const STATUS_SHIPPED = 'shipped';
+
+    public const STATUS_PARTIALLY_DELIVERED = 'partially_delivered';
+
+    public const STATUS_DELIVERED = 'delivered';
+
+    public const STATUS_COMPLETED = 'completed';
+
     public const STATUS_CANCELLED = 'cancelled';
 
     public const STATUS_EXPIRED = 'expired';

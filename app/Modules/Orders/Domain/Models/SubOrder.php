@@ -23,10 +23,14 @@ use Illuminate\Support\Carbon;
  * @property string $seller_role_code
  * @property string $seller_name_snapshot
  * @property string $status
+ * @property string|null $waybill_number
  * @property int $lock_version
  * @property int $goods_subtotal_amount
  * @property int $loyalty_discount_amount
  * @property int $total_amount
+ * @property Carbon|null $confirmed_at
+ * @property Carbon|null $shipped_at
+ * @property Carbon|null $delivered_at
  * @property Carbon|null $cancelled_at
  * @property-read Collection<int, OrderItem> $items
  */
@@ -34,24 +38,32 @@ final class SubOrder extends Model
 {
     public const STATUS_AWAITING_PAYMENT = 'awaiting_payment';
 
+    public const STATUS_PAID = 'paid';
+
     public const STATUS_AWAITING_CONFIRMATION = 'awaiting_confirmation';
+
+    public const STATUS_CONFIRMED = 'confirmed';
+
+    public const STATUS_SHIPPED = 'shipped';
+
+    public const STATUS_DELIVERED = 'delivered';
 
     public const STATUS_CANCELLED = 'cancelled';
 
     public const STATUS_EXPIRED = 'expired';
 
-    /** @var array<int, string> The ADR-0012 §1 initial sub-order values. */
+    /** @var array<int, string> The ADR-0012 §1 initial sub-order values plus the MVP `paid` state. */
     public const STATUSES = [
-        self::STATUS_AWAITING_PAYMENT, self::STATUS_AWAITING_CONFIRMATION, 'confirmed',
-        'preparing', 'ready_to_ship', 'shipped', 'delivered', 'completed',
-        self::STATUS_CANCELLED, self::STATUS_EXPIRED,
+        self::STATUS_AWAITING_PAYMENT, self::STATUS_PAID, self::STATUS_AWAITING_CONFIRMATION,
+        self::STATUS_CONFIRMED, 'preparing', 'ready_to_ship', self::STATUS_SHIPPED,
+        self::STATUS_DELIVERED, 'completed', self::STATUS_CANCELLED, self::STATUS_EXPIRED,
     ];
 
     protected $table = 'ord_sub_orders';
 
     protected $fillable = [
         'public_id', 'sub_order_number', 'order_id', 'seller_user_id', 'seller_role_code',
-        'seller_name_snapshot', 'status', 'lock_version', 'currency', 'goods_subtotal_amount',
+        'seller_name_snapshot', 'status', 'waybill_number', 'lock_version', 'currency', 'goods_subtotal_amount',
         'promotion_discount_amount', 'coupon_discount_amount', 'loyalty_discount_amount',
         'shipping_amount', 'tax_amount', 'total_amount', 'accept_deadline_at', 'cancelled_at',
     ];

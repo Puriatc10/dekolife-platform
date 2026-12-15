@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Modules\Orders\Http\Controllers\Api\FulfilmentController;
 use App\Modules\Orders\Http\Controllers\Api\OrderController;
 use Illuminate\Support\Facades\Route;
 
@@ -20,4 +21,12 @@ Route::prefix('api/v1')
         Route::get('orders', [OrderController::class, 'index'])->name('orders.index');
         Route::get('orders/{order}', [OrderController::class, 'show'])->name('orders.show');
         Route::post('orders/{order}/cancel', [OrderController::class, 'cancel'])->name('orders.cancel');
+
+        Route::get('supplier/sub-orders', [FulfilmentController::class, 'supplierIndex'])->name('supplier.sub-orders.index');
+        Route::get('supplier/sub-orders/{subOrder}', [FulfilmentController::class, 'supplierShow'])->name('supplier.sub-orders.show');
+        Route::post('supplier/sub-orders/{subOrder}/confirm', [FulfilmentController::class, 'confirm'])->name('supplier.sub-orders.confirm');
+        Route::post('supplier/sub-orders/{subOrder}/ship', [FulfilmentController::class, 'ship'])->name('supplier.sub-orders.ship');
+
+        Route::post('orders/sub-orders/{subOrder}/deliver', [FulfilmentController::class, 'deliver'])->name('orders.sub-orders.deliver');
+        Route::post('admin/sub-orders/{subOrder}/cancel', [FulfilmentController::class, 'cancel'])->name('admin.sub-orders.cancel');
     });
