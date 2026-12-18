@@ -49,6 +49,7 @@ final class CapturePreviewCommand extends Command
             'email' => 'consumer@dekolife.test',
             'paths' => [
                 ['label' => 'پنل من', 'uri' => '/account'],
+                ['label' => 'سفارش‌های من', 'uri' => '/account/orders'],
                 ['label' => 'انتخاب سطح', 'uri' => '/panel'],
                 ['label' => 'ویرایش پروفایل', 'uri' => '/account/profile'],
                 ['label' => 'درخواست فروشگاه/تأمین‌کننده', 'uri' => '/merchant/profiles'],
@@ -69,6 +70,7 @@ final class CapturePreviewCommand extends Command
             'email' => 'supplier@dekolife.test',
             'paths' => [
                 ['label' => 'داشبورد تأمین‌کننده', 'uri' => '/supplier'],
+                ['label' => 'زیرسفارش‌های من', 'uri' => '/supplier/sub-orders'],
             ],
         ],
         [
@@ -87,6 +89,12 @@ final class CapturePreviewCommand extends Command
                 ['label' => 'چالش دومرحله‌ای', 'uri' => '/admin/2fa'],
                 ['label' => 'داشبورد مدیریت', 'uri' => '/admin', 'verified2fa' => true],
                 ['label' => 'بررسی پروفایل فروشگاه/تأمین‌کننده', 'uri' => '/admin/merchants', 'verified2fa' => true],
+                ['label' => 'کاربران', 'uri' => '/admin/users', 'verified2fa' => true],
+                ['label' => 'سفارش‌ها', 'uri' => '/admin/orders', 'verified2fa' => true],
+                ['label' => 'زیرسفارش‌ها', 'uri' => '/admin/sub-orders', 'verified2fa' => true],
+                ['label' => 'پرداخت‌ها', 'uri' => '/admin/payments', 'verified2fa' => true],
+                ['label' => 'بازپرداخت‌ها', 'uri' => '/admin/refunds', 'verified2fa' => true],
+                ['label' => 'شمارنده‌ها', 'uri' => '/admin/counters', 'verified2fa' => true],
                 ['label' => 'تغییر اجباری گذرواژه', 'uri' => '/password/change', 'mustChange' => true],
             ],
         ],

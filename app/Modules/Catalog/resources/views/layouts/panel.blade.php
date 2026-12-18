@@ -48,9 +48,16 @@
             <a href="{{ route('admin.catalog.brands.index') }}">برندها</a>
             <a href="{{ route('admin.catalog.products.index') }}">محصولات</a>
             <a href="{{ route('admin.merchants.index') }}">تأیید فروشگاه‌ها</a>
+            <a href="{{ route('admin.users.index') }}">کاربران</a>
+            <a href="{{ route('admin.orders.index') }}">سفارش‌ها</a>
+            <a href="{{ route('admin.sub-orders.index') }}">زیرسفارش‌ها</a>
+            <a href="{{ route('admin.payments.index') }}">پرداخت‌ها</a>
+            <a href="{{ route('admin.refunds.index') }}">بازپرداخت‌ها</a>
+            <a href="{{ route('admin.counters.index') }}">شمارنده‌ها</a>
         @else
             <a href="{{ route('supplier.products.index') }}">محصولات من</a>
             <a href="{{ route('supplier.products.create') }}">محصول جدید</a>
+            <a href="{{ route('supplier.sub-orders.index') }}">زیرسفارش‌ها</a>
         @endif
         <a href="{{ route('catalog.index') }}">فروشگاه</a>
     </nav>

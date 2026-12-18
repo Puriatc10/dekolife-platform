@@ -2,8 +2,14 @@
 
 declare(strict_types=1);
 
+use App\Modules\Admin\Http\Controllers\CounterController;
 use App\Modules\Admin\Http\Controllers\DashboardController;
+use App\Modules\Admin\Http\Controllers\OrderController;
+use App\Modules\Admin\Http\Controllers\PaymentController;
+use App\Modules\Admin\Http\Controllers\RefundController;
+use App\Modules\Admin\Http\Controllers\SubOrderController;
 use App\Modules\Admin\Http\Controllers\TwoFactorController;
+use App\Modules\Admin\Http\Controllers\UserController;
 use App\Modules\Merchants\Http\Controllers\Admin\MerchantReviewController;
 use Illuminate\Support\Facades\Route;
 
@@ -32,5 +38,23 @@ Route::middleware(['web', 'auth'])
             Route::get('merchants', [MerchantReviewController::class, 'index'])->name('merchants.index');
             Route::post('merchants/{profile}/approve', [MerchantReviewController::class, 'approve'])->name('merchants.approve');
             Route::post('merchants/{profile}/reject', [MerchantReviewController::class, 'reject'])->name('merchants.reject');
+
+            // Week 5: user management, read-only operations lists, and the sub-order cancel path.
+            Route::get('users', [UserController::class, 'index'])->name('users.index');
+            Route::post('users/{user}/approve', [UserController::class, 'approve'])->whereNumber('user')->name('users.approve');
+            Route::post('users/{user}/deactivate', [UserController::class, 'deactivate'])->whereNumber('user')->name('users.deactivate');
+
+            Route::get('orders', [OrderController::class, 'index'])->name('orders.index');
+            Route::get('orders/{order}', [OrderController::class, 'show'])->whereNumber('order')->name('orders.show');
+
+            Route::get('sub-orders', [SubOrderController::class, 'index'])->name('sub-orders.index');
+            Route::get('sub-orders/{subOrder}', [SubOrderController::class, 'show'])->whereNumber('subOrder')->name('sub-orders.show');
+            Route::post('sub-orders/{subOrder}/cancel', [SubOrderController::class, 'cancel'])
+                ->whereNumber('subOrder')
+                ->name('sub-orders.cancel');
+
+            Route::get('payments', [PaymentController::class, 'index'])->name('payments.index');
+            Route::get('refunds', [RefundController::class, 'index'])->name('refunds.index');
+            Route::get('counters', [CounterController::class, 'index'])->name('counters.index');
         });
     });

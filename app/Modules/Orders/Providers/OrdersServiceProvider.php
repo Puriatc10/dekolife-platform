@@ -17,6 +17,8 @@ final class OrdersServiceProvider extends ModuleServiceProvider
     public function boot(): void
     {
         $this->loadModuleMigrations();
+        $this->loadModuleViews();
+        $this->loadWebRoutes();
         $this->loadApiRoutes();
 
         $this->commands([ExpireUnpaidOrdersCommand::class]);
