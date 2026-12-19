@@ -43,24 +43,24 @@ final class FulfilmentService
 
     public function confirm(User $supplier, SubOrder $subOrder): SubOrder
     {
-        $this->assertSupplierOwns($supplier, $subOrder);
+        $actor = $this->assertSupplierOwns($supplier, $subOrder);
 
         return $this->transition(
             $subOrder,
             SubOrder::STATUS_CONFIRMED,
             OrderStatusHistory::ACTOR_SUPPLIER,
-            (int) $supplier->getKey(),
+            (int) $actor->getKey(),
             'supplier_confirmed',
         );
     }
 
     public function ship(User $supplier, SubOrder $subOrder, string $waybillNumber): SubOrder
     {
-        $this->assertSupplierOwns($supplier, $subOrder);
+        $actor = $this->assertSupplierOwns($supplier, $subOrder);
 
-        $waybill = trim($waybillNumber);
+        $waybill = preg_replace('/^[\s\p{Z}\p{C}]+|[\s\p{Z}\p{C}]+$/u', '', $waybillNumber) ?? trim($waybillNumber);
 
-        if ($waybill === '' || mb_strlen($waybill) > 64) {
+        if ($waybill === '' || preg_match('/[\p{Cc}]/u', $waybill) === 1 || mb_strlen($waybill) > 64) {
             throw new SubOrderTransitionException(
                 'شمارهٔ بارنامه برای ارسال الزامی است.',
                 'waybill_required',
@@ -72,7 +72,7 @@ final class FulfilmentService
             $subOrder,
             SubOrder::STATUS_SHIPPED,
             OrderStatusHistory::ACTOR_SUPPLIER,
-            (int) $supplier->getKey(),
+            (int) $actor->getKey(),
             'supplier_shipped',
             ['waybill_number' => $waybill],
         );
@@ -80,15 +80,15 @@ final class FulfilmentService
 
     public function deliver(User $actor, SubOrder $subOrder): SubOrder
     {
+        $freshActor = $this->requireActiveUser($actor);
+        $isAdmin = $this->hasLiveRole($freshActor, RoleCode::Admin);
         $order = Order::query()->whereKey($subOrder->order_id)->firstOrFail();
 
-        if (! $actor->isAdmin()) {
-            if ((int) $order->buyer_user_id !== (int) $actor->getKey()) {
-                abort(404);
-            }
+        if (! $isAdmin && (int) $order->buyer_user_id !== (int) $freshActor->getKey()) {
+            abort(404);
         }
 
-        $actorType = $actor->isAdmin()
+        $actorType = $isAdmin
             ? OrderStatusHistory::ACTOR_ADMIN
             : OrderStatusHistory::ACTOR_BUYER;
 
@@ -96,15 +96,17 @@ final class FulfilmentService
             $subOrder,
             SubOrder::STATUS_DELIVERED,
             $actorType,
-            (int) $actor->getKey(),
-            'buyer_delivered',
+            (int) $freshActor->getKey(),
+            $isAdmin ? 'admin_delivered' : 'buyer_delivered',
         );
     }
 
     /** Admin-only exception path: paid -> cancelled with exactly one refund and one reversal. */
     public function cancel(User $admin, SubOrder $subOrder): SubOrder
     {
-        if (! $admin->isAdmin()) {
+        $freshAdmin = $this->requireActiveUser($admin);
+
+        if (! $this->hasLiveRole($freshAdmin, RoleCode::Admin)) {
             abort(403);
         }
 
@@ -112,20 +114,79 @@ final class FulfilmentService
             $subOrder,
             SubOrder::STATUS_CANCELLED,
             OrderStatusHistory::ACTOR_ADMIN,
-            (int) $admin->getKey(),
+            (int) $freshAdmin->getKey(),
             'admin_cancelled',
             [],
             true,
         );
     }
 
-    private function assertSupplierOwns(User $supplier, SubOrder $subOrder): void
+    private function assertSupplierOwns(User $supplier, SubOrder $subOrder): User
     {
-        if (! $supplier->hasRole(RoleCode::Supplier)) {
+        $freshSupplier = $this->requireActiveUser($supplier);
+
+        if (! $this->hasLiveRole($freshSupplier, RoleCode::Supplier)) {
             abort(403);
         }
 
-        if ((int) $subOrder->seller_user_id !== (int) $supplier->getKey()) {
+        if ((int) $subOrder->seller_user_id !== (int) $freshSupplier->getKey()) {
+            abort(404);
+        }
+
+        return $freshSupplier;
+    }
+
+    private function requireActiveUser(User $actor): User
+    {
+        $fresh = User::query()
+            ->whereKey($actor->getKey())
+            ->where('is_active', true)
+            ->first();
+
+        if ($fresh === null) {
+            abort(403);
+        }
+
+        return $fresh;
+    }
+
+    private function hasLiveRole(User $actor, RoleCode $role): bool
+    {
+        return $actor->roles()->where('code', $role->value)->exists();
+    }
+
+    private function assertActorMayTransition(string $actorType, int $actorId, Order $order, SubOrder $locked): void
+    {
+        $actor = User::query()
+            ->whereKey($actorId)
+            ->where('is_active', true)
+            ->first();
+
+        if ($actor === null) {
+            abort(403);
+        }
+
+        if ($actorType === OrderStatusHistory::ACTOR_SUPPLIER) {
+            if (! $this->hasLiveRole($actor, RoleCode::Supplier)) {
+                abort(403);
+            }
+
+            if ((int) $locked->seller_user_id !== (int) $actor->getKey()) {
+                abort(404);
+            }
+
+            return;
+        }
+
+        if ($actorType === OrderStatusHistory::ACTOR_ADMIN) {
+            if (! $this->hasLiveRole($actor, RoleCode::Admin)) {
+                abort(403);
+            }
+
+            return;
+        }
+
+        if ((int) $order->buyer_user_id !== (int) $actor->getKey()) {
             abort(404);
         }
     }
@@ -149,6 +210,31 @@ final class FulfilmentService
                 ->where('order_id', $order->getKey())
                 ->lockForUpdate()
                 ->firstOrFail();
+
+            $this->assertActorMayTransition($actorType, $actorId, $order, $locked);
+
+            $appliedPayment = Payment::query()
+                ->where('order_id', $order->getKey())
+                ->where('application_status', Payment::APPLICATION_APPLIED)
+                ->where('status', Payment::STATUS_CAPTURED)
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->first();
+
+            if (
+                in_array($order->payment_status, [Order::PAYMENT_UNPAID, Order::PAYMENT_REFUNDED], true)
+                || in_array($order->status, [Order::STATUS_AWAITING_PAYMENT, Order::STATUS_CANCELLED, Order::STATUS_EXPIRED], true)
+                || ($appliedPayment !== null && PaymentRefund::query()
+                    ->where('payment_id', $appliedPayment->getKey())
+                    ->where('reason_code', '!=', PaymentRefund::REASON_CANCELLATION)
+                    ->exists())
+            ) {
+                throw new SubOrderTransitionException(
+                    'این سفارش در وضعیت مجاز برای پردازش نیست.',
+                    'order_transition_not_allowed',
+                    ['order_status' => $order->status, 'payment_status' => $order->payment_status, 'sub_order_id' => (int) $locked->getKey()],
+                );
+            }
 
             $from = (string) $locked->status;
 
@@ -189,15 +275,10 @@ final class FulfilmentService
                 'metadata_json' => $metadata === [] ? null : $metadata,
             ]);
 
-            if ($refundOnCancel) {
-                $payment = Payment::query()
-                    ->where('order_id', $order->getKey())
-                    ->where('application_status', Payment::APPLICATION_APPLIED)
-                    ->where('status', Payment::STATUS_CAPTURED)
-                    ->orderBy('id')
-                    ->first();
+            $refund = null;
 
-                if ($payment === null) {
+            if ($refundOnCancel) {
+                if ($appliedPayment === null) {
                     throw new SubOrderTransitionException(
                         'پرداخت واجد شرایط برای بازگشت وجه یافت نشد.',
                         'paid_payment_not_found',
@@ -205,12 +286,29 @@ final class FulfilmentService
                     );
                 }
 
-                $this->refunds->request($payment, (int) $locked->total_amount, PaymentRefund::REASON_CANCELLATION);
+                $cancelledTotal = (int) SubOrder::query()
+                    ->where('order_id', $order->getKey())
+                    ->where('status', SubOrder::STATUS_CANCELLED)
+                    ->sum('total_amount');
+
+                $refund = $this->refunds->requestForSubOrderCancellation($appliedPayment, $order, $locked, $cancelledTotal);
             }
 
             $status = $this->projector->sync($order);
 
-            if ($status === Order::STATUS_CANCELLED && $order->cancelled_at === null) {
+            if ($refund !== null) {
+                $paymentStatus = ($status === Order::STATUS_CANCELLED || (int) $refund->amount >= (int) $order->paid_amount)
+                    ? Order::PAYMENT_REFUNDED
+                    : Order::PAYMENT_PARTIALLY_REFUNDED;
+
+                $orderUpdate = ['payment_status' => $paymentStatus, 'updated_at' => $now];
+
+                if ($status === Order::STATUS_CANCELLED && $order->cancelled_at === null) {
+                    $orderUpdate['cancelled_at'] = $now;
+                }
+
+                $order->forceFill($orderUpdate)->save();
+            } elseif ($status === Order::STATUS_CANCELLED && $order->cancelled_at === null) {
                 $order->forceFill(['cancelled_at' => $now])->save();
             }
 

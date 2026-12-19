@@ -40,6 +40,16 @@ try {
             echo 'result:ok:'.$result->status.PHP_EOL;
             break;
 
+        case 'ship':
+            $result = $service->ship($actor, $subOrder, (string) ($argv[5] ?? 'WB-RACE'));
+            echo 'result:ok:'.$result->status.PHP_EOL;
+            break;
+
+        case 'deliver':
+            $result = $service->deliver($actor, $subOrder);
+            echo 'result:ok:'.$result->status.PHP_EOL;
+            break;
+
         case 'cancel':
             $result = $service->cancel($actor, $subOrder);
             echo 'result:ok:'.$result->status.PHP_EOL;

@@ -67,6 +67,24 @@ final class CommissionLedger
         });
     }
 
+    /** Reverse the commission of one cancelled sub-order in full, once. */
+    public function reverseForSubOrder(int $orderId, int $subOrderId): ?Commission
+    {
+        return DB::transaction(function () use ($orderId, $subOrderId): ?Commission {
+            $award = Commission::query()
+                ->where('order_id', $orderId)
+                ->where('sub_order_id', $subOrderId)
+                ->where('entry_type', Commission::ENTRY_AWARD)
+                ->first();
+
+            if ($award === null) {
+                return null;
+            }
+
+            return $this->postReversal($award, (int) $award->amount);
+        });
+    }
+
     /**
      * Reverse every commission this order created, once, each with a separate unique key.
      *
@@ -94,11 +112,25 @@ final class CommissionLedger
             return [];
         }
 
-        $awards = Commission::query()
+        $cancelledSubOrderIds = $order === null
+            ? []
+            : SubOrder::query()
+                ->where('order_id', $orderId)
+                ->where('status', SubOrder::STATUS_CANCELLED)
+                ->pluck('id')
+                ->map(static fn (mixed $id): int => (int) $id)
+                ->all();
+
+        $awardsQuery = Commission::query()
             ->where('order_id', $orderId)
             ->where('entry_type', Commission::ENTRY_AWARD)
-            ->orderBy('id')
-            ->get();
+            ->orderBy('id');
+
+        if ($cancelledSubOrderIds !== []) {
+            $awardsQuery->whereIn('sub_order_id', $cancelledSubOrderIds);
+        }
+
+        $awards = $awardsQuery->get();
 
         $paidAmount = $order === null ? 0 : (int) $order->paid_amount;
         $reversed = [];
@@ -106,7 +138,7 @@ final class CommissionLedger
         foreach ($awards as $award) {
             $awardAmount = (int) $award->amount;
 
-            $reverseAmount = $effectiveRefund === null || $paidAmount <= 0 || $effectiveRefund >= $paidAmount
+            $reverseAmount = $cancelledSubOrderIds !== [] || $effectiveRefund === null || $paidAmount <= 0 || $effectiveRefund >= $paidAmount
                 ? $awardAmount
                 : min($awardAmount, Money::proportional($awardAmount, $effectiveRefund, $paidAmount));
 
@@ -114,22 +146,27 @@ final class CommissionLedger
                 continue;
             }
 
-            $reversed[] = $this->post([
-                'marketer_user_id' => $award->marketer_user_id,
-                'order_id' => $award->order_id,
-                'sub_order_id' => $award->sub_order_id,
-                'seller_user_id' => $award->seller_user_id,
-                'amount' => -$reverseAmount,
-                'entry_type' => Commission::ENTRY_REVERSE,
-                'status' => Commission::STATUS_REVERSED,
-                'rate_basis_points' => $award->rate_basis_points,
-                'reference' => 'commission:sub_order:'.$award->sub_order_id.':reverse',
-                'reason_code' => 'order_reversed',
-                'created_at' => now(),
-            ]);
+            $reversed[] = $this->postReversal($award, $reverseAmount);
         }
 
         return $reversed;
+    }
+
+    private function postReversal(Commission $award, int $reverseAmount): Commission
+    {
+        return $this->post([
+            'marketer_user_id' => $award->marketer_user_id,
+            'order_id' => $award->order_id,
+            'sub_order_id' => $award->sub_order_id,
+            'seller_user_id' => $award->seller_user_id,
+            'amount' => -$reverseAmount,
+            'entry_type' => Commission::ENTRY_REVERSE,
+            'status' => Commission::STATUS_REVERSED,
+            'rate_basis_points' => $award->rate_basis_points,
+            'reference' => 'commission:sub_order:'.$award->sub_order_id.':reverse',
+            'reason_code' => 'order_reversed',
+            'created_at' => now(),
+        ]);
     }
 
     private function creditSubOrder(

@@ -70,17 +70,24 @@ final class FulfilmentController
     /** POST /api/v1/orders/sub-orders/{subOrder}/deliver — buyer of the parent or an admin. */
     public function deliver(Request $request, int $subOrder): JsonResponse
     {
+        $actor = $this->activeUser($request);
         $model = SubOrder::query()->whereKey($subOrder)->firstOrFail();
 
-        return response()->json(['data' => $this->present($this->fulfilment->deliver($this->user($request), $model))]);
+        return response()->json(['data' => $this->present($this->fulfilment->deliver($actor, $model))]);
     }
 
     /** POST /api/v1/admin/sub-orders/{subOrder}/cancel — admin-only paid cancellation. */
     public function cancel(Request $request, int $subOrder): JsonResponse
     {
+        $admin = $this->activeUser($request);
+
+        if (! $admin->isAdmin()) {
+            abort(403);
+        }
+
         $model = SubOrder::query()->whereKey($subOrder)->firstOrFail();
 
-        return response()->json(['data' => $this->present($this->fulfilment->cancel($this->user($request), $model))]);
+        return response()->json(['data' => $this->present($this->fulfilment->cancel($admin, $model))]);
     }
 
     private function scopedForSupplier(User $supplier, int $subOrder): SubOrder
@@ -93,13 +100,29 @@ final class FulfilmentController
 
     private function supplier(Request $request): User
     {
-        $user = $this->user($request);
+        $user = $this->activeUser($request);
 
         if (! $user->hasRole(RoleCode::Supplier)) {
             abort(403);
         }
 
         return $user;
+    }
+
+    private function activeUser(Request $request): User
+    {
+        $user = $this->user($request);
+
+        $active = User::query()
+            ->whereKey($user->getKey())
+            ->where('is_active', true)
+            ->first();
+
+        if ($active === null) {
+            abort(403);
+        }
+
+        return $active;
     }
 
     private function user(Request $request): User

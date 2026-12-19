@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Modules\Payments\Application;
 
 use App\Modules\Orders\Application\OrderRewardsReversal;
+use App\Modules\Orders\Domain\Exceptions\SubOrderTransitionException;
 use App\Modules\Orders\Domain\Models\Order;
+use App\Modules\Orders\Domain\Models\SubOrder;
 use App\Modules\Payments\Domain\Models\Payment;
 use App\Modules\Payments\Domain\Models\PaymentRefund;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -66,6 +68,88 @@ final class RequestRefund
             }
 
             $this->reversePaidOrderRewards($locked, (int) $refund->amount);
+
+            return $refund;
+        });
+    }
+
+    /**
+     * Request or expand a cancellation refund for one sub-order on the order's applied payment,
+     * keeping one `pay_refunds` row per payment and reversing only the cancelled sub-order's rewards.
+     */
+    public function requestForSubOrderCancellation(
+        Payment $payment,
+        Order $order,
+        SubOrder $subOrder,
+        int $cumulativeCancelledAmount,
+    ): PaymentRefund {
+        return DB::transaction(function () use ($payment, $order, $subOrder, $cumulativeCancelledAmount): PaymentRefund {
+            $locked = Payment::query()->whereKey($payment->getKey())->lockForUpdate()->firstOrFail();
+
+            $maxRefundable = (int) ($locked->captured_amount ?? $locked->amount);
+            $targetAmount = max(0, min($maxRefundable, $cumulativeCancelledAmount));
+
+            if ($targetAmount <= 0) {
+                throw new SubOrderTransitionException(
+                    'مبلغ بازگشت وجه معتبر نیست.',
+                    'invalid_refund_amount',
+                    ['order_id' => (int) $order->getKey(), 'sub_order_id' => (int) $subOrder->getKey()],
+                );
+            }
+
+            $existing = PaymentRefund::query()
+                ->where('payment_id', $locked->getKey())
+                ->lockForUpdate()
+                ->first();
+
+            if ($existing !== null) {
+                if ($existing->reason_code !== PaymentRefund::REASON_CANCELLATION) {
+                    throw new SubOrderTransitionException(
+                        'پرداخت این سفارش قبلاً به دلیل دیگری مرجوع شده است.',
+                        'payment_already_refunded',
+                        ['payment_id' => (int) $locked->getKey(), 'reason_code' => $existing->reason_code],
+                    );
+                }
+
+                if ($existing->status !== PaymentRefund::STATUS_REQUESTED) {
+                    throw new SubOrderTransitionException(
+                        'درخواست بازگشت وجه قبلی پردازش شده و قابل افزایش نیست.',
+                        'refund_already_processed',
+                        ['refund_id' => (int) $existing->getKey(), 'status' => $existing->status],
+                    );
+                }
+
+                if ((int) $existing->amount !== $targetAmount) {
+                    $existing->forceFill([
+                        'amount' => $targetAmount,
+                        'updated_at' => now(),
+                    ])->save();
+                }
+
+                $this->rewards->reverseForSubOrderCancellation($order, $subOrder, $targetAmount);
+
+                return $existing;
+            }
+
+            try {
+                $refund = PaymentRefund::query()->create([
+                    'public_id' => (string) Str::ulid(),
+                    'payment_id' => $locked->getKey(),
+                    'order_id' => (int) $locked->order_id,
+                    'amount' => $targetAmount,
+                    'reason_code' => PaymentRefund::REASON_CANCELLATION,
+                    'status' => PaymentRefund::STATUS_REQUESTED,
+                    'reference' => 'refund:'.$locked->getKey().':'.PaymentRefund::REASON_CANCELLATION,
+                    'requested_at' => now(),
+                ]);
+            } catch (UniqueConstraintViolationException) {
+                $refund = PaymentRefund::query()
+                    ->where('payment_id', $locked->getKey())
+                    ->lockForUpdate()
+                    ->firstOrFail();
+            }
+
+            $this->rewards->reverseForSubOrderCancellation($order, $subOrder, $targetAmount);
 
             return $refund;
         });

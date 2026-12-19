@@ -49,6 +49,7 @@ final class OrderStatusProjector
         }
 
         $hasCancelled = in_array(SubOrder::STATUS_CANCELLED, $statuses, true);
+        $hasExpired = in_array(SubOrder::STATUS_EXPIRED, $statuses, true);
         $delivered = array_filter($active, static fn (string $s): bool => in_array($s, [SubOrder::STATUS_DELIVERED, 'completed'], true));
         $shipped = array_filter($active, static fn (string $s): bool => in_array($s, [SubOrder::STATUS_SHIPPED, SubOrder::STATUS_DELIVERED, 'completed'], true));
         $confirmed = array_filter($active, static fn (string $s): bool => in_array($s, [SubOrder::STATUS_CONFIRMED, 'preparing', 'ready_to_ship'], true));
@@ -57,7 +58,7 @@ final class OrderStatusProjector
             return Order::STATUS_PARTIALLY_CANCELLED;
         }
 
-        if (count($delivered) === count($active)) {
+        if (! $hasExpired && count($delivered) === count($active)) {
             return Order::STATUS_DELIVERED;
         }
 
@@ -65,7 +66,7 @@ final class OrderStatusProjector
             return Order::STATUS_PARTIALLY_DELIVERED;
         }
 
-        if (count($shipped) === count($active)) {
+        if (! $hasExpired && count($shipped) === count($active)) {
             return Order::STATUS_SHIPPED;
         }
 

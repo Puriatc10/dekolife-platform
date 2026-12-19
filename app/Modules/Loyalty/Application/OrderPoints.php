@@ -67,10 +67,10 @@ final class OrderPoints
         });
     }
 
-    /** Reverse the points this order credited, once, with a separate unique key. */
-    public function reverseForOrder(int $orderId, ?int $refundAmount = null): ?PointEntry
+    /** Reverse the points this order credited, once per amount step, with append-only unique keys. */
+    public function reverseForOrder(int $orderId, ?int $refundAmount = null, ?int $subOrderId = null): ?PointEntry
     {
-        return DB::transaction(function () use ($orderId, $refundAmount): ?PointEntry {
+        return DB::transaction(function () use ($orderId, $refundAmount, $subOrderId): ?PointEntry {
             $order = Order::query()->whereKey($orderId)->lockForUpdate()->first();
 
             $award = PointEntry::query()
@@ -81,7 +81,7 @@ final class OrderPoints
                 return null;
             }
 
-            return $this->reverseLockedOrder($order, $refundAmount, $award, $orderId);
+            return $this->reverseLockedOrder($order, $refundAmount, $award, $orderId, $subOrderId);
         });
     }
 
@@ -90,10 +90,14 @@ final class OrderPoints
         ?int $refundAmount,
         PointEntry $award,
         ?int $orderId = null,
+        ?int $subOrderId = null,
     ): ?PointEntry {
-        $effectiveRefund = $refundAmount ?? ($order !== null && $order->effectiveRefundedAmount() > 0
+        $recordedRefund = $order !== null && $order->effectiveRefundedAmount() > 0
             ? $order->effectiveRefundedAmount()
-            : null);
+            : null;
+        $effectiveRefund = $refundAmount === null
+            ? $recordedRefund
+            : ($recordedRefund === null ? $refundAmount : max($refundAmount, $recordedRefund));
 
         if ($effectiveRefund !== null && $effectiveRefund <= 0) {
             return null;
@@ -102,12 +106,31 @@ final class OrderPoints
         $paidAmount = $order === null ? 0 : (int) $order->paid_amount;
         $awardPoints = (int) $award->points;
 
-        $reversePoints = $effectiveRefund === null || $paidAmount <= 0 || $effectiveRefund >= $paidAmount
+        $targetReversePoints = $effectiveRefund === null || $paidAmount <= 0 || $effectiveRefund >= $paidAmount
             ? $awardPoints
             : min($awardPoints, Money::proportional($awardPoints, $effectiveRefund, $paidAmount));
 
-        if ($reversePoints <= 0) {
+        if ($targetReversePoints <= 0) {
             return null;
+        }
+
+        $sourceId = $orderId ?? (int) ($order?->getKey() ?? $award->source_id ?? 0);
+
+        $alreadyReversed = abs((int) PointEntry::query()
+            ->where('source_type', 'order')
+            ->where('source_id', $sourceId)
+            ->where('entry_type', PointEntry::TYPE_REVERSE)
+            ->sum('points'));
+
+        $delta = $targetReversePoints - $alreadyReversed;
+
+        if ($delta <= 0) {
+            return PointEntry::query()
+                ->where('source_type', 'order')
+                ->where('source_id', $sourceId)
+                ->where('entry_type', PointEntry::TYPE_REVERSE)
+                ->orderBy('id')
+                ->first();
         }
 
         $buyer = User::query()->find($award->user_id);
@@ -116,13 +139,15 @@ final class OrderPoints
             return null;
         }
 
-        $sourceId = $orderId ?? (int) ($order?->getKey() ?? $award->source_id ?? 0);
+        $reference = $alreadyReversed === 0
+            ? 'order:'.$sourceId.':points:reverse'
+            : 'order:'.$sourceId.':points:reverse:'.($subOrderId !== null ? 'sub_order:'.$subOrderId : 'step:'.$alreadyReversed);
 
         return $this->ledger->reverse(
             $buyer,
-            $reversePoints,
+            $delta,
             'order_reversed',
-            'order:'.$sourceId.':points:reverse',
+            $reference,
             'order',
             $sourceId,
         );
