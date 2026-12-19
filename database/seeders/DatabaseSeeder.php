@@ -73,5 +73,12 @@ class DatabaseSeeder extends Seeder
                 'phone' => '02100000000',
             ]);
         }
+
+        // Local/UAT demo dataset (Persian catalogue, per-level prices, stock, points and the
+        // marketer referral code). The seeder refuses production itself; the guard here keeps
+        // a production `migrate --seed` from even attempting it.
+        if (! app()->environment('production')) {
+            $this->call(DemoSeeder::class);
+        }
     }
 }

@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600" viewBox="0 0 800 600" role="img" aria-label="پارکت لمینت ۱۰ میلی‌متر آرتا">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#7a5230"/>
+      <stop offset="100%" stop-color="#c9a27a"/>
+    </linearGradient>
+    <pattern id="p" width="80" height="80" patternUnits="userSpaceOnUse">
+      <path d="M0 40h80M40 0v80" stroke="#ffffff" stroke-opacity=".18" stroke-width="2"/>
+    </pattern>
+  </defs>
+  <rect width="800" height="600" fill="url(#g)"/>
+  <rect width="800" height="600" fill="url(#p)"/>
+  <rect x="40" y="430" width="720" height="130" rx="20" fill="#000000" fill-opacity=".28"/>
+  <text x="400" y="500" text-anchor="middle" font-family="Tahoma, sans-serif" font-size="34" fill="#ffffff">پارکت لمینت ۱۰ میلی‌متر آرتا</text>
+  <text x="400" y="545" text-anchor="middle" font-family="Tahoma, sans-serif" font-size="20" fill="#ffffff" fill-opacity=".8">تصویر نمونهٔ دمو — دکولایف</text>
+</svg>
