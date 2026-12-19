@@ -114,7 +114,7 @@ Then open http://localhost:8080. Seeded accounts are created by `DatabaseSeeder`
 |---|---|---|
 | Schema + reference data | `php artisan migrate:fresh --seed` | drops all tables, re-runs migrations, seeds roles, categories, sample products, gateway sandbox config |
 | Reference data only | `php artisan db:seed` | idempotent seeders only (roles, permissions, categories, settings) |
-| Demo dataset for a demo or UAT dry run | `php artisan db:seed --class=DemoDatasetSeeder` | 10k products, 200 stores, 50 marketers, 500 orders, 30 days of invoices — takes ~3 minutes |
+| Demo dataset for a demo or UAT dry run | `php artisan db:seed --class=DemoSeeder` | Persian demo catalogue (5 categories, 15 products with placeholder images), 2 suppliers, store, consumer, marketer with referral code `DEKODEMO`, admin, per-level prices, stock and seeded points; refuses to run in production |
 | Only the catalog import | `php artisan catalog:import --path=storage/app/import/products.xlsx` | idempotent, re-runnable, logs row-level rejects |
 | Test database only | `php artisan test` (the suite migrates `dekolife_test` itself) | never touches `dekolife` |
 
