@@ -21,6 +21,8 @@ final class PaymentsServiceProvider extends ModuleServiceProvider
     public function boot(): void
     {
         $this->loadModuleMigrations();
+        $this->loadModuleViews();
+        $this->loadWebRoutes();
         $this->loadApiRoutes();
     }
 }

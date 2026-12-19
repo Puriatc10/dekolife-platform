@@ -34,6 +34,28 @@
                     </span>
                 </div>
 
+                @auth
+                    @if ($price !== null && $available > 0)
+                        <form method="post" action="{{ route('cart.items.store') }}" style="margin-top:12px;display:flex;gap:8px;align-items:end;flex-wrap:wrap;">
+                            @csrf
+                            <input type="hidden" name="product_id" value="{{ $product->id }}">
+                            <div>
+                                <label for="quantity" style="display:block;font-size:.75rem;color:var(--muted)">تعداد</label>
+                                <input id="quantity" name="quantity" type="number" min="1" max="{{ $available }}" value="1" style="width:84px;padding:7px 9px;border:1px solid var(--line);border-radius:8px;">
+                            </div>
+                            <button class="button" type="submit">افزودن به سبد خرید</button>
+                        </form>
+                        <p class="muted" style="margin:8px 0 0">
+                            قیمت نمایش‌داده‌شده برای سطح فعال شماست
+                            (<a href="{{ route('panel.redirect') }}">تغییر سطح فعال</a>).
+                        </p>
+                    @elseif ($price === null)
+                        <p class="muted" style="margin:12px 0 0">قیمتی برای سطح فعال شما ثبت نشده است.</p>
+                    @endif
+                @else
+                    <p style="margin:12px 0 0"><a class="button" href="{{ route('login') }}">ورود برای خرید</a></p>
+                @endauth
+
                 @if (count($compareIds) < 5 || in_array($product->id, $compareIds, true))
                     <p style="margin:14px 0 0">
                         <a class="button ghost" href="{{ route('catalog.compare', ['ids' => array_values(array_unique(array_merge($compareIds, [$product->id])))]) }}">

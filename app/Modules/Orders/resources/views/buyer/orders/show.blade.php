@@ -9,9 +9,24 @@
         مبلغ کل: <strong>{{ number_format((int) $order->grand_total_amount) }}</strong> تومان
         — وضعیت پرداخت: {{ $order->payment_status }}
     </p>
+    <p class="muted" style="margin-bottom:12px;">
+        امتیاز شما: <strong>{{ number_format($pointsBalance) }}</strong>
+        — تخفیف فاکتور بعدی: <strong>{{ $tierPercent > 0 ? $tierPercent.'٪' : 'ندارد' }}</strong>
+        — <a href="{{ route('cart.show') }}">سبد خرید</a>
+    </p>
 @endsection
 
 @section('content')
+    @if ($order->isAwaitingPayment() && $order->expires_at->isFuture())
+        <form method="post" action="{{ route('orders.pay', $order) }}" style="margin-bottom:14px;">
+            @csrf
+            <button type="submit">پرداخت سفارش</button>
+            <span class="muted" style="display:inline-block;margin-inline-start:8px;">
+                مهلت پرداخت تا {{ $order->expires_at->format('H:i') }} (وقت سرور UTC)
+            </span>
+        </form>
+    @endif
+
     @php($labels = [
         'awaiting_payment' => 'در انتظار پرداخت', 'paid' => 'پرداخت‌شده', 'awaiting_confirmation' => 'در انتظار تأیید',
         'confirmed' => 'تأییدشده', 'preparing' => 'در حال آماده‌سازی', 'ready_to_ship' => 'آمادهٔ ارسال',
@@ -52,7 +67,7 @@
             </table>
 
             @if ($subOrder->status === 'shipped')
-                <form method="post" action="{{ route('account.orders.sub-orders.deliver', [$order, $subOrder]) }}"
+                <form method="post" action="{{ route($routePrefix.'.sub-orders.deliver', [$order, $subOrder]) }}"
                       style="margin-top:10px;"
                       onsubmit="return confirm('تحویل این زیرسفارش را ثبت می‌کنید؟');">
                     @csrf

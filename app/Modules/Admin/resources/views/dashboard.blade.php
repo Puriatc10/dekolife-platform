@@ -21,6 +21,16 @@
     <span class="muted">{{ $user?->email }} — سطح فعال: {{ $activeRole?->label_fa }}</span>
 </header>
 <main>
+    <nav class="card" style="display:flex;gap:12px;flex-wrap:wrap;font-size:.85rem;">
+        <a href="{{ route('admin.merchants.index') }}">تأیید فروشگاه‌ها و تأمین‌کنندگان</a>
+        <a href="{{ route('admin.users.index') }}">کاربران</a>
+        <a href="{{ route('admin.catalog.products.index') }}">محصولات</a>
+        <a href="{{ route('admin.orders.index') }}">سفارش‌ها</a>
+        <a href="{{ route('admin.sub-orders.index') }}">زیرسفارش‌ها</a>
+        <a href="{{ route('admin.payments.index') }}">پرداخت‌ها</a>
+        <a href="{{ route('admin.refunds.index') }}">بازپرداخت‌ها</a>
+        <a href="{{ route('admin.counters.index') }}">شمارنده‌ها</a>
+    </nav>
     <section class="card">
         <h2 style="font-size:1rem;margin:0 0 10px">وضعیت پایه</h2>
         <p class="muted">
