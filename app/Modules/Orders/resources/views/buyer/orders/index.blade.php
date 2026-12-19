@@ -5,6 +5,11 @@
 @section('width', 'wide')
 @section('lead')
     <p class="lead">وضعیت هر سفارش و هر تأمین‌کننده را اینجا می‌بینید.</p>
+    <p class="muted" style="margin-bottom:12px;">
+        امتیاز شما: <strong>{{ number_format($pointsBalance) }}</strong>
+        — تخفیف فاکتور بعدی: <strong>{{ $tierPercent > 0 ? $tierPercent.'٪' : 'ندارد' }}</strong>
+        — <a href="{{ route('cart.show') }}">سبد خرید</a>
+    </p>
 @endsection
 
 @section('content')
@@ -30,7 +35,7 @@
                     <td>{{ $order->payment_status }}</td>
                     <td>{{ number_format((int) $order->grand_total_amount) }}</td>
                     <td>{{ $order->placed_at?->format('Y-m-d') }}</td>
-                    <td><a href="{{ route('account.orders.show', $order) }}">جزئیات</a></td>
+                    <td><a href="{{ route($routePrefix.'.show', $order) }}">جزئیات</a></td>
                 </tr>
             @endforeach
             </tbody>

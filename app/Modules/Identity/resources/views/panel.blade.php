@@ -26,11 +26,32 @@
             این صفحه فقط اثبات دسترسی است: نقش فعال شما «{{ $role->labelFa() }}» است و مسیر
             <code>/{{ $panel }}</code> به همین سطح تعلق دارد. دادهٔ این پنل در فازهای بعدی اضافه می‌شود.
         </p>
-        @if ($role === \App\Modules\Identity\Domain\RoleCode::Marketer)
-            <p style="margin-top:14px;">
+        @if ($role === \App\Modules\Identity\Domain\RoleCode::Consumer)
+            <p style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap;">
+                <a href="{{ route('account.orders.index') }}" style="display:inline-block;padding:8px 14px;border-radius:8px;background:#2563eb;color:#fff;text-decoration:none;font-size:.85rem;">سفارش‌های من</a>
+                <a href="{{ route('cart.show') }}" style="display:inline-block;padding:8px 14px;border-radius:8px;border:1px solid #2563eb;color:#2563eb;text-decoration:none;font-size:.85rem;">سبد خرید</a>
+                <a href="{{ route('catalog.index') }}" style="display:inline-block;padding:8px 14px;border-radius:8px;border:1px solid #2563eb;color:#2563eb;text-decoration:none;font-size:.85rem;">رفتن به فروشگاه</a>
+            </p>
+        @elseif ($role === \App\Modules\Identity\Domain\RoleCode::Store)
+            <p style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap;">
+                <a href="{{ route('store.orders.index') }}" style="display:inline-block;padding:8px 14px;border-radius:8px;background:#2563eb;color:#fff;text-decoration:none;font-size:.85rem;">سفارش‌های من</a>
+                <a href="{{ route('cart.show') }}" style="display:inline-block;padding:8px 14px;border-radius:8px;border:1px solid #2563eb;color:#2563eb;text-decoration:none;font-size:.85rem;">سبد خرید</a>
+                <a href="{{ route('catalog.index') }}" style="display:inline-block;padding:8px 14px;border-radius:8px;border:1px solid #2563eb;color:#2563eb;text-decoration:none;font-size:.85rem;">مشاهدهٔ قیمت عمده در فروشگاه</a>
+            </p>
+        @elseif ($role === \App\Modules\Identity\Domain\RoleCode::Supplier)
+            <p style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap;">
+                <a href="{{ route('supplier.sub-orders.index') }}" style="display:inline-block;padding:8px 14px;border-radius:8px;background:#2563eb;color:#fff;text-decoration:none;font-size:.85rem;">زیرسفارش‌های من</a>
+                <a href="{{ route('supplier.products.index') }}" style="display:inline-block;padding:8px 14px;border-radius:8px;border:1px solid #2563eb;color:#2563eb;text-decoration:none;font-size:.85rem;">محصولات من</a>
+            </p>
+        @elseif ($role === \App\Modules\Identity\Domain\RoleCode::Marketer)
+            <p style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap;">
                 <a href="{{ route('marketer.referral') }}"
                    style="display:inline-block;padding:8px 14px;border-radius:8px;background:#2563eb;color:#fff;text-decoration:none;font-size:.85rem;">
                     لینک و QR معرفی من
+                </a>
+                <a href="{{ route('marketer.commissions.index') }}"
+                   style="display:inline-block;padding:8px 14px;border-radius:8px;border:1px solid #2563eb;color:#2563eb;text-decoration:none;font-size:.85rem;">
+                    کمیسیون‌های من
                 </a>
             </p>
         @endif

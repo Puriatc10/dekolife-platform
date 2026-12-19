@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace App\Modules\Orders\Http\Controllers\Buyer;
 
 use App\Models\User;
+use App\Modules\Identity\Domain\RoleCode;
+use App\Modules\Loyalty\Application\PointsLedger;
+use App\Modules\Loyalty\Application\TierDiscount;
 use App\Modules\Orders\Application\FulfilmentService;
 use App\Modules\Orders\Domain\Exceptions\SubOrderTransitionException;
 use App\Modules\Orders\Domain\Models\Order;
@@ -13,10 +16,14 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
-/** Buyer panel: own orders, per-supplier status and mark-delivered. */
+/** Buyer panel: own orders, per-supplier status, points and mark-delivered. */
 final class OrderController
 {
-    public function __construct(private readonly FulfilmentService $fulfilment) {}
+    public function __construct(
+        private readonly FulfilmentService $fulfilment,
+        private readonly PointsLedger $points,
+        private readonly TierDiscount $tiers,
+    ) {}
 
     public function index(Request $request): View
     {
@@ -29,6 +36,8 @@ final class OrderController
 
         return view('orders::buyer.orders.index', [
             'orders' => $orders,
+            'routePrefix' => $this->routePrefix($buyer),
+            ...$this->pointsContext($buyer),
         ]);
     }
 
@@ -44,6 +53,8 @@ final class OrderController
 
         return view('orders::buyer.orders.show', [
             'order' => $model,
+            'routePrefix' => $this->routePrefix($buyer),
+            ...$this->pointsContext($buyer),
         ]);
     }
 
@@ -76,5 +87,22 @@ final class OrderController
         $user = $request->user();
 
         return $user;
+    }
+
+    private function routePrefix(User $buyer): string
+    {
+        return $buyer->activeRoleCode() === RoleCode::Store ? 'store.orders' : 'account.orders';
+    }
+
+    /** @return array{pointsBalance: int, tierPercent: int} */
+    private function pointsContext(User $buyer): array
+    {
+        $balance = $this->points->balanceFor($buyer);
+        $band = $this->tiers->bandFor($balance);
+
+        return [
+            'pointsBalance' => $balance,
+            'tierPercent' => $band === null ? 0 : intdiv($band['basis_points'], 100),
+        ];
     }
 }

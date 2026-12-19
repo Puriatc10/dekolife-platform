@@ -42,6 +42,20 @@
 <header>
     <strong>{{ config('app.brand.fa') }}</strong>
     @auth
+        @php($activeRole = auth()->user()->activeRoleCode()?->value)
+        <a href="{{ route('catalog.index') }}">فروشگاه</a>
+        @if (in_array($activeRole, ['consumer', 'store'], true))
+            <a href="{{ route('cart.show') }}">سبد خرید</a>
+            <a href="{{ $activeRole === 'store' ? route('store.orders.index') : route('account.orders.index') }}">سفارش‌های من</a>
+        @endif
+        @if ($activeRole === 'supplier')
+            <a href="{{ route('supplier.products.index') }}">محصولات من</a>
+            <a href="{{ route('supplier.sub-orders.index') }}">زیرسفارش‌ها</a>
+        @endif
+        @if ($activeRole === 'marketer')
+            <a href="{{ route('marketer.referral') }}">لینک و QR معرفی</a>
+            <a href="{{ route('marketer.commissions.index') }}">کمیسیون‌های من</a>
+        @endif
         <a href="{{ route('panel.redirect') }}">پنل</a>
         <a href="{{ route('profile.edit') }}">پروفایل</a>
         <a href="{{ route('merchant.profiles.index') }}">فروشگاه/تأمین‌کننده</a>
