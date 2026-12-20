@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Modules\Identity\Http\Controllers\Account\ProfileController;
 use App\Modules\Identity\Http\Controllers\Auth\LoginController;
+use App\Modules\Identity\Http\Controllers\Auth\OtpLoginController;
 use App\Modules\Identity\Http\Controllers\Auth\PasswordController;
 use App\Modules\Identity\Http\Controllers\Auth\PasswordResetController;
 use App\Modules\Identity\Http\Controllers\Auth\RegisterController;
@@ -23,6 +24,16 @@ Route::middleware(['web', 'guest'])->group(function (): void {
     Route::post('login', [LoginController::class, 'store'])
         ->middleware('throttle:10,1')
         ->name('login.store');
+
+    // Customer login by mobile one-time code (REQ-IAM-001): mobile -> code -> session.
+    Route::get('login/otp', [OtpLoginController::class, 'showRequest'])->name('login.otp');
+    Route::post('login/otp', [OtpLoginController::class, 'requestCode'])
+        ->middleware('throttle:6,1')
+        ->name('login.otp.request');
+    Route::get('login/otp/verify', [OtpLoginController::class, 'showVerify'])->name('login.otp.verify');
+    Route::post('login/otp/verify', [OtpLoginController::class, 'verify'])
+        ->middleware('throttle:10,1')
+        ->name('login.otp.verify.store');
 
     // Registration: mobile -> code -> account (REQ-IAM-001). The mobile lives in the
     // session between steps, so a bookmarked verify URL without a session goes back to step 1.
