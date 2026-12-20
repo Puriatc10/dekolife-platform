@@ -31,3 +31,15 @@ Thumbs.db
 # extracted text under docs/contract/ is the committed source; keep a local copy in
 # input/contract/ only for the re-extraction steps (docs/contract/contract-source.md §1.1).
 /input/contract/*.pdf
+
+# Impeccable ephemeral output, runtime state, and per-dev overrides
+**/.impeccable/config.local.json
+**/.impeccable/hook.cache.json
+**/.impeccable/hook.pending.json
+**/.impeccable/*.png
+**/.impeccable/screenshots/
+**/.impeccable/live/server.json
+**/.impeccable/live/sessions/
+**/.impeccable/live/previews/
+**/.impeccable/live/annotations/
+**/.impeccable/live/cache/

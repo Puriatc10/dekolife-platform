@@ -1,0 +1,125 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-20T18:10:00Z",
+  "title": "Design System: Dekolife (دکولایف)",
+  "extensions": {
+    "colorMeta": {
+      "brand-600": {
+        "role": "primary",
+        "displayName": "Showroom Teal",
+        "canonical": "#1b715e",
+        "tonalRamp": ["#0f332c", "#14483e", "#175a4c", "#1b715e", "#2a8a74", "#7fc4b1", "#afddcf", "#eff8f5"]
+      },
+      "accent-500": {
+        "role": "secondary",
+        "displayName": "Warm Amber",
+        "canonical": "#b87a17",
+        "tonalRamp": ["#3e2808", "#5b3a0c", "#774c0d", "#96600f", "#b87a17", "#d4922c", "#f1ce95", "#fdf6ec"]
+      },
+      "neutral-700": {
+        "role": "neutral",
+        "displayName": "Body Ink",
+        "canonical": "#3f4550",
+        "tonalRamp": ["#171b21", "#2a2f38", "#3f4550", "#5a616e", "#a8adb8", "#d0d3da", "#e4e6eb", "#f7f8fa"]
+      }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Display", "purpose": "Hero banner headlines only." },
+      "page-title": { "displayName": "Page Title", "purpose": "Single H1 per storefront or panel screen." },
+      "section-title": { "displayName": "Section Title", "purpose": "Rail headers and card titles." },
+      "body": { "displayName": "Body", "purpose": "Default Persian UI and form copy." },
+      "label": { "displayName": "Label", "purpose": "Buttons, form labels, nav links, and table headers." },
+      "caption": { "displayName": "Caption", "purpose": "Metadata, hints, badges, and timestamps." }
+    },
+    "shadows": [
+      { "name": "shadow-1", "value": "0 1px 2px rgba(23, 27, 33, 0.06), 0 1px 3px rgba(23, 27, 33, 0.04)", "purpose": "Cards and sticky header" },
+      { "name": "shadow-2", "value": "0 4px 12px rgba(23, 27, 33, 0.08)", "purpose": "Interactive card hover" },
+      { "name": "shadow-3", "value": "0 8px 24px rgba(23, 27, 33, 0.12)", "purpose": "Floating popovers" },
+      { "name": "shadow-4", "value": "0 16px 40px rgba(23, 27, 33, 0.16)", "purpose": "Mobile slide-over drawers" }
+    ],
+    "motion": [
+      { "name": "duration-fast", "value": "120ms", "purpose": "Button and link hover transitions" },
+      { "name": "duration-base", "value": "180ms", "purpose": "Card elevation transitions" },
+      { "name": "duration-slow", "value": "260ms", "purpose": "Hero slide and thumbnail hover" },
+      { "name": "ease-standard", "value": "cubic-bezier(0.2, 0, 0, 1)", "purpose": "Default UI easing" }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "640px" },
+      { "name": "md", "value": "768px" },
+      { "name": "lg", "value": "1024px" },
+      { "name": "xl", "value": "1280px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Primary showroom action with 44px touch target.",
+      "html": "<button class=\"ds-btn-primary\">افزودن به سبد خرید</button>",
+      "css": ".ds-btn-primary { font-family: Vazirmatn, system-ui, sans-serif; background: #1b715e; color: #fff; min-height: 44px; padding: 8px 16px; border: 1px solid transparent; border-radius: 8px; font-weight: 600; cursor: pointer; } .ds-btn-primary:hover { background: #175a4c; } .ds-btn-primary:focus-visible { outline: 2px solid #1b715e; outline-offset: 2px; }"
+    },
+    {
+      "name": "Danger Button",
+      "kind": "button",
+      "refersTo": "button-danger",
+      "description": "Destructive action and visible logout control.",
+      "html": "<button class=\"ds-btn-danger\">خروج</button>",
+      "css": ".ds-btn-danger { font-family: Vazirmatn, system-ui, sans-serif; background: #fdecea; color: #b02a18; min-height: 44px; padding: 8px 16px; border: 1px solid #f0beb8; border-radius: 8px; font-weight: 600; cursor: pointer; } .ds-btn-danger:hover { background: #b02a18; color: #fff; }"
+    },
+    {
+      "name": "Text Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Labeled Persian form control with high-contrast border.",
+      "html": "<div class=\"ds-field\"><label class=\"ds-label\">نام گیرنده</label><input class=\"ds-input\" placeholder=\"علی رضایی\" /></div>",
+      "css": ".ds-field { display: flex; flex-direction: column; gap: 6px; direction: rtl; font-family: Vazirmatn, system-ui, sans-serif; } .ds-label { font-size: 13px; font-weight: 600; color: #2a2f38; } .ds-input { min-height: 44px; padding: 8px 12px; border: 1px solid #888e99; border-radius: 8px; background: #fff; color: #171b21; } .ds-input:focus-visible { outline: 2px solid #1b715e; outline-offset: 1px; border-color: #1b715e; }"
+    },
+    {
+      "name": "Status Badge",
+      "kind": "chip",
+      "refersTo": "badge",
+      "description": "Pill badge pairing fixed Persian status copy with an inline icon.",
+      "html": "<span class=\"ds-badge-ok\">تأییدشده</span>",
+      "css": ".ds-badge-ok { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border-radius: 999px; background: #e8f6ee; color: #146b45; border: 1px solid #a7d9be; font-size: 12px; font-weight: 600; font-family: Vazirmatn, system-ui, sans-serif; }"
+    },
+    {
+      "name": "Price Display",
+      "kind": "custom",
+      "refersTo": "price",
+      "description": "Integer Toman amount formatted with Persian digits and U+066C grouping.",
+      "html": "<span class=\"ds-price\">۱٬۲۵۰٬۰۰۰ <span>تومان</span></span>",
+      "css": ".ds-price { font-family: Vazirmatn, system-ui, sans-serif; font-weight: 700; color: #171b21; font-variant-numeric: tabular-nums; direction: rtl; } .ds-price span { font-size: 0.8em; font-weight: 500; color: #5a616e; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Architectural Material Counter",
+    "overview": "Dekolife translates the calm, dependable atmosphere of a modern building-materials showroom into a fast Persian RTL web marketplace. Instead of loud marketplace clutter, high-contrast green-teal anchors every action and trust signal, warm wood-amber highlights offers and loyalty rewards, and generous neutral surfaces let exact integer Toman pricing, stock availability, and waybill tracking read cleanly on a phone screen.",
+    "keyCharacteristics": [
+      "Bespoke RTL-first architecture with CSS logical properties and explicit .numeric-ltr isolation.",
+      "Self-hosted Vazirmatn typography with zero external CDN dependencies.",
+      "Trustworthy commerce hierarchy using integer Toman in Persian digits, fixed status badges, and Jalali dates.",
+      "Phone-first ergonomics with 44px touch targets, overflow-safe tables, mobile bottom nav, and visible logout."
+    ],
+    "rules": [
+      { "name": "The Two-Voice Palette Rule", "body": "Green-teal signals action and navigation; warm amber signals offers, discounts, and loyalty rewards. Never use amber as the default form submit color.", "section": "colors" },
+      { "name": "The Text-Plus-Icon Status Rule", "body": "Never convey state by color alone; every status badge ships a fixed Persian label and a crisp inline SVG icon.", "section": "colors" },
+      { "name": "The Zero-Tracking Persian Rule", "body": "letter-spacing is always 0 and font-style is normal everywhere so Persian character joins never fracture.", "section": "typography" },
+      { "name": "The Honest Digits Rule", "body": "Prices, counts, and Jalali dates render with Persian digits, U+066C thousands separator, and non-breaking space before تومان. Technical codes remain Latin inside .numeric-ltr.", "section": "typography" }
+    ],
+    "dos": [
+      "Do use CSS logical properties across all layouts and components.",
+      "Do wrap SKUs, tracking/waybill numbers, mobile numbers, emails, OTP codes, and URLs in .numeric-ltr.",
+      "Do keep the logout button visibly accessible on every authenticated page.",
+      "Do load Vazirmatn strictly from /fonts/vazirmatn/*.woff2 with zero CDN font requests.",
+      "Do wrap every data table in <x-ui.table> and provide stacked cards on mobile for high-frequency lists."
+    ],
+    "donts": [
+      "Don't reference arbitrary external marketplace templates, CDN fonts, or new CSS/JS frameworks.",
+      "Don't apply negative letter-spacing, italics, or uppercase styling to Persian copy.",
+      "Don't use one-sided colored border bars inside rounded boxes, gradient text, or decorative emoji icons.",
+      "Don't fabricate reviews, testimonials, discounts, or counter numbers.",
+      "Don't alter money math, authorization checks, stock locking, CSRF protection, or order state transitions inside UI changes."
+    ]
+  }
+}

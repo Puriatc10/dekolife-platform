@@ -1,245 +1,271 @@
-@extends('catalog::layouts.panel')
+<x-layouts.panel :title="$title" :panel="$panel">
+    @php
+        /** @var \App\Modules\Catalog\Domain\Models\Product|null $product */
+        $roleCases = \App\Modules\Identity\Domain\RoleCode::cases();
+        $mediaRows = old('media', $product ? $product->media->map(fn ($m) => [
+            'type' => $m->type, 'url' => $m->url, 'poster_url' => $m->poster_url, 'alt' => $m->alt,
+        ])->all() : []);
+        $specRows = old('specs', $product ? $product->specs->map(fn ($s) => ['label' => $s->label, 'value' => $s->value])->all() : []);
+        $variantRows = old('variants', $product ? $product->variants->map(fn ($v) => [
+            'title' => $v->title, 'sku' => $v->sku, 'on_hand' => null,
+        ])->all() : []);
+        $mediaRows = array_values(array_pad($mediaRows, max(3, count($mediaRows)), ['type' => 'image']));
+        $specRows = array_values(array_pad($specRows, max(5, count($specRows)), ['label' => '']));
+        $variantRows = array_values(array_pad($variantRows, max(3, count($variantRows)), ['title' => '']));
+        $backRoute = $panel === 'admin' ? route('admin.catalog.products.index') : route('supplier.products.index');
+    @endphp
 
-@section('title', $title)
+    <div class="space-y-5">
+        <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div>
+                <h1 class="m-0 text-xl font-extrabold text-neutral-900 md:text-2xl">{{ $title }}</h1>
+                <p class="m-0 mt-1 text-sm text-neutral-600">
+                    قیمت هر سطح کاربری جدا ثبت می‌شود؛ قیمت «مصرف‌کننده» پیش‌فرض و الزامی است و سطح‌های دیگر
+                    در صورت خالی‌بودن با برچسب «تعیین نشده» در همین فرم دیده می‌شوند.
+                </p>
+            </div>
+            <x-ui.button :href="$backRoute" variant="secondary" size="sm" icon="arrow-right">بازگشت</x-ui.button>
+        </div>
 
-@php
-    /** @var \App\Modules\Catalog\Domain\Models\Product|null $product */
-    $roleCases = \App\Modules\Identity\Domain\RoleCode::cases();
-    $mediaRows = old('media', $product ? $product->media->map(fn ($m) => [
-        'type' => $m->type, 'url' => $m->url, 'poster_url' => $m->poster_url, 'alt' => $m->alt,
-    ])->all() : []);
-    $specRows = old('specs', $product ? $product->specs->map(fn ($s) => ['label' => $s->label, 'value' => $s->value])->all() : []);
-    $variantRows = old('variants', $product ? $product->variants->map(fn ($v) => [
-        'title' => $v->title, 'sku' => $v->sku, 'on_hand' => null,
-    ])->all() : []);
-    $mediaRows = array_values(array_pad($mediaRows, max(3, count($mediaRows)), ['type' => 'image']));
-    $specRows = array_values(array_pad($specRows, max(5, count($specRows)), ['label' => '']));
-    $variantRows = array_values(array_pad($variantRows, max(3, count($variantRows)), ['title' => '']));
-@endphp
-
-@section('content')
-    <div class="card">
-        <h1>{{ $title }}</h1>
-        <p class="muted" style="margin-top:-6px">
-            قیمت هر سطح کاربری جدا ثبت می‌شود؛ قیمت «مصرف‌کننده» پیش‌فرض و الزامی است و سطح‌های دیگر
-            در صورت خالی‌بودن با برچسب «تعیین نشده» در همین فرم دیده می‌شوند.
-        </p>
-
-        <form method="post" action="{{ $action }}">
+        <form method="post" action="{{ $action }}" class="space-y-5">
             @csrf
             @if ($product)
                 @method('PATCH')
             @endif
 
-            @if ($panel === 'admin')
-                <label for="supplier_id">تأمین‌کننده</label>
-                <select id="supplier_id" name="supplier_id" required>
-                    <option value="">— انتخاب —</option>
-                    @foreach ($suppliers as $supplier)
-                        <option value="{{ $supplier->id }}" @selected((int) old('supplier_id', $product?->supplier_id) === (int) $supplier->id)>
-                            {{ $supplier->name }} — {{ $supplier->mobile }}
-                        </option>
-                    @endforeach
-                </select>
-            @endif
+            <x-ui.card title="اطلاعات اصلی محصول">
+                <div class="space-y-4">
+                    @if ($panel === 'admin')
+                        <x-ui.input name="supplier_id" label="تأمین‌کننده" select required>
+                            <option value="">— انتخاب —</option>
+                            @foreach ($suppliers as $supplier)
+                                <option value="{{ $supplier->id }}" @selected((int) old('supplier_id', $product?->supplier_id) === (int) $supplier->id)>
+                                    {{ $supplier->name }} — {{ $supplier->mobile }}
+                                </option>
+                            @endforeach
+                        </x-ui.input>
+                    @endif
 
-            <div class="row">
-                <div>
-                    <label for="name">نام محصول</label>
-                    <input id="name" name="name" value="{{ old('name', $product?->name) }}" required maxlength="200">
-                </div>
-                <div>
-                    <label for="sku">کد کالا (SKU)</label>
-                    <input id="sku" name="sku" value="{{ old('sku', $product?->sku) }}" required maxlength="64">
-                </div>
-                <div>
-                    <label for="slug">نشانی (slug) — لاتین، اختیاری</label>
-                    <input id="slug" name="slug" value="{{ old('slug', $product?->slug) }}" maxlength="160" dir="ltr">
-                </div>
-            </div>
+                    <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
+                        <x-ui.input name="name" label="نام محصول" :value="$product?->name" required maxlength="200" />
+                        <x-ui.input name="sku" label="کد کالا (SKU)" :value="$product?->sku" required maxlength="64" dir="ltr" />
+                        <x-ui.input name="slug" label="نشانی (slug) — لاتین، اختیاری" :value="$product?->slug" maxlength="160" dir="ltr" />
+                    </div>
 
-            <div class="row">
-                <div>
-                    <label for="category_id">دسته‌بندی</label>
-                    <select id="category_id" name="category_id" required>
-                        <option value="">— انتخاب —</option>
-                        @foreach ($categories as $id => $label)
-                            <option value="{{ $id }}" @selected((int) old('category_id', $product?->category_id) === (int) $id)>{{ $label }}</option>
-                        @endforeach
-                    </select>
-                </div>
-                <div>
-                    <label for="brand_id">برند</label>
-                    <select id="brand_id" name="brand_id">
-                        <option value="">بدون برند</option>
-                        @foreach ($brands as $brand)
-                            <option value="{{ $brand->id }}" @selected((int) old('brand_id', $product?->brand_id) === (int) $brand->id)>{{ $brand->name_fa }}</option>
-                        @endforeach
-                    </select>
-                </div>
-                <div>
-                    <label for="status">وضعیت</label>
-                    <select id="status" name="status">
-                        @foreach (\App\Modules\Catalog\Domain\Models\Product::STATUSES as $status)
-                            <option value="{{ $status }}" @selected(old('status', $product?->status ?? 'draft') === $status)>{{ $status }}</option>
-                        @endforeach
-                    </select>
-                </div>
-            </div>
+                    <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
+                        <x-ui.input name="category_id" label="دسته‌بندی" select required>
+                            <option value="">— انتخاب —</option>
+                            @foreach ($categories as $id => $label)
+                                <option value="{{ $id }}" @selected((int) old('category_id', $product?->category_id) === (int) $id)>{{ $label }}</option>
+                            @endforeach
+                        </x-ui.input>
 
-            <label for="short_description">توضیح کوتاه</label>
-            <input id="short_description" name="short_description" maxlength="500"
-                   value="{{ old('short_description', $product?->short_description) }}">
+                        <x-ui.input name="brand_id" label="برند" select>
+                            <option value="">بدون برند</option>
+                            @foreach ($brands as $brand)
+                                <option value="{{ $brand->id }}" @selected((int) old('brand_id', $product?->brand_id) === (int) $brand->id)>{{ $brand->name_fa }}</option>
+                            @endforeach
+                        </x-ui.input>
 
-            <label for="description">توضیح کامل</label>
-            <textarea id="description" name="description" rows="5">{{ old('description', $product?->description) }}</textarea>
+                        <x-ui.input name="status" label="وضعیت" select>
+                            @foreach (\App\Modules\Catalog\Domain\Models\Product::STATUSES as $status)
+                                <option value="{{ $status }}" @selected(old('status', $product?->status ?? 'draft') === $status)>{{ \App\Shared\PersianFormat::statusMeta($status)['label'] }}</option>
+                            @endforeach
+                        </x-ui.input>
+                    </div>
 
-            <h2 style="margin-top:22px">قیمت هر سطح کاربری (تومان)</h2>
-            <table>
-                <thead>
-                <tr><th>سطح</th><th>مبلغ</th><th>تخفیف (٪)</th><th></th></tr>
-                </thead>
-                <tbody>
-                @foreach ($roleCases as $role)
-                    @php($row = $priceRows[$role->value] ?? [])
+                    <x-ui.input name="short_description" label="توضیح کوتاه" :value="$product?->short_description" maxlength="500" />
+                    <x-ui.input name="description" label="توضیح کامل" :value="$product?->description" textarea rows="5" />
+                </div>
+            </x-ui.card>
+
+            <x-ui.card title="قیمت هر سطح کاربری (تومان)" padding="none">
+                <x-ui.table class="rounded-none border-0" caption="جدول قیمت‌گذاری به تفکیک سطح کاربری">
+                    <thead>
                     <tr>
-                        <td>{{ $role->labelFa() }} <span class="muted" dir="ltr">{{ $role->value }}</span></td>
-                        <td>
-                            <input type="number" min="0" step="1" name="prices[{{ $role->value }}][amount]"
-                                   value="{{ old('prices.'.$role->value.'.amount', $row['amount'] ?? '') }}"
-                                   @if ($role->value === 'consumer') required @endif>
-                        </td>
-                        <td>
-                            <input type="number" min="0" max="90" step="1" name="prices[{{ $role->value }}][discount_percent]"
-                                   value="{{ old('prices.'.$role->value.'.discount_percent', $row['discount_percent'] ?? 0) }}">
-                        </td>
-                        <td class="muted">
-                            @if ($role->value === 'consumer')
-                                پیش‌فرض و الزامی
-                            @elseif (! isset($row['amount']))
-                                تعیین نشده
-                            @endif
-                        </td>
+                        <th>سطح</th>
+                        <th>مبلغ (تومان)</th>
+                        <th>تخفیف (٪)</th>
+                        <th>یادداشت</th>
                     </tr>
-                @endforeach
-                </tbody>
-            </table>
+                    </thead>
+                    <tbody>
+                    @foreach ($roleCases as $role)
+                        @php($row = $priceRows[$role->value] ?? [])
+                        <tr>
+                            <td>
+                                <span class="font-semibold text-neutral-900">{{ $role->labelFa() }}</span>
+                                <span class="numeric-ltr ms-1 text-xs text-neutral-600">{{ $role->value }}</span>
+                            </td>
+                            <td class="min-w-[160px]">
+                                <input
+                                    type="number"
+                                    min="0"
+                                    step="1"
+                                    name="prices[{{ $role->value }}][amount]"
+                                    aria-label="مبلغ {{ $role->labelFa() }}"
+                                    value="{{ old('prices.'.$role->value.'.amount', $row['amount'] ?? '') }}"
+                                    @if ($role->value === 'consumer') required @endif
+                                    class="dk-input min-h-10 tabular-nums"
+                                >
+                            </td>
+                            <td class="min-w-[110px]">
+                                <input
+                                    type="number"
+                                    min="0"
+                                    max="90"
+                                    step="1"
+                                    name="prices[{{ $role->value }}][discount_percent]"
+                                    aria-label="تخفیف {{ $role->labelFa() }}"
+                                    value="{{ old('prices.'.$role->value.'.discount_percent', $row['discount_percent'] ?? 0) }}"
+                                    class="dk-input min-h-10 tabular-nums"
+                                >
+                            </td>
+                            <td class="text-xs text-neutral-600">
+                                @if ($role->value === 'consumer')
+                                    پیش‌فرض و الزامی
+                                @elseif (! isset($row['amount']))
+                                    تعیین نشده
+                                @else
+                                    ثبت‌شده
+                                @endif
+                            </td>
+                        </tr>
+                    @endforeach
+                    </tbody>
+                </x-ui.table>
+            </x-ui.card>
 
-            @if ($attributes->isNotEmpty())
-                <h2 style="margin-top:22px">ویژگی‌های دستهٔ «{{ $category?->name_fa }}»</h2>
-                <div class="row">
-                    @foreach ($attributes as $attribute)
-                        @php($current = old('attributes.'.$attribute->code, isset($attributeValues[$attribute->code]) ? $attributeValues[$attribute->code]->rawValue() : ''))
-                        <div>
-                            <label for="attr-{{ $attribute->code }}">
-                                {{ $attribute->label_fa }}{{ $attribute->unit ? ' ('.$attribute->unit.')' : '' }}
-                                @if ($attribute->is_required) <span style="color:#b91c1c">*</span> @endif
-                            </label>
-                            @if ($attribute->type === 'select')
-                                <select id="attr-{{ $attribute->code }}" name="attributes[{{ $attribute->code }}]">
-                                    <option value="">—</option>
-                                    @foreach ((array) $attribute->options as $option)
-                                        <option value="{{ $option }}" @selected($current === $option)>{{ $option }}</option>
-                                    @endforeach
+            <x-ui.card title="{{ $attributes->isNotEmpty() ? 'ویژگی‌های دستهٔ «'.$category?->name_fa.'»' : 'ویژگی‌های دسته‌بندی' }}">
+                @if ($attributes->isNotEmpty())
+                    <div class="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+                        @foreach ($attributes as $attribute)
+                            @php($current = old('attributes.'.$attribute->code, isset($attributeValues[$attribute->code]) ? $attributeValues[$attribute->code]->rawValue() : ''))
+                            <div class="dk-field">
+                                <label for="attr-{{ $attribute->code }}" class="dk-label">
+                                    {{ $attribute->label_fa }}{{ $attribute->unit ? ' ('.$attribute->unit.')' : '' }}
+                                    @if ($attribute->is_required) <span class="dk-label-req">*</span> @endif
+                                </label>
+                                @if ($attribute->type === 'select')
+                                    <select id="attr-{{ $attribute->code }}" name="attributes[{{ $attribute->code }}]" class="dk-select">
+                                        <option value="">—</option>
+                                        @foreach ((array) $attribute->options as $option)
+                                            <option value="{{ $option }}" @selected($current === $option)>{{ $option }}</option>
+                                        @endforeach
+                                    </select>
+                                @elseif ($attribute->type === 'boolean')
+                                    <select id="attr-{{ $attribute->code }}" name="attributes[{{ $attribute->code }}]" class="dk-select">
+                                        <option value="">—</option>
+                                        <option value="1" @selected((string) $current === '1')>دارد</option>
+                                        <option value="0" @selected((string) $current === '0')>ندارد</option>
+                                    </select>
+                                @elseif ($attribute->type === 'number')
+                                    <input id="attr-{{ $attribute->code }}" type="number" step="any" name="attributes[{{ $attribute->code }}]" value="{{ $current }}" class="dk-input">
+                                @else
+                                    <input id="attr-{{ $attribute->code }}" name="attributes[{{ $attribute->code }}]" value="{{ $current }}" class="dk-input">
+                                @endif
+                            </div>
+                        @endforeach
+                    </div>
+                @else
+                    <p class="m-0 text-sm text-neutral-600">
+                        برای این دسته ویژگی‌ای تعریف نشده است؛ ادمین می‌تواند از «دسته‌بندی‌ها → ویرایش» ویژگی اضافه کند.
+                    </p>
+                @endif
+            </x-ui.card>
+
+            <x-ui.card title="انبار">
+                <div class="max-w-sm">
+                    <x-ui.input
+                        name="stock"
+                        type="number"
+                        min="0"
+                        step="1"
+                        label="موجودی فعلی (عدد)"
+                        :value="$stock"
+                        hint="مقدار وارد‌شده «جایگزین» موجودی می‌شود، نه اضافه به آن؛ هر تغییر در گزارش انبار ثبت می‌شود."
+                    />
+                </div>
+            </x-ui.card>
+
+            <x-ui.card title="گالری (تصویر یا ویدئو با نشانی)">
+                <div class="space-y-3">
+                    @foreach ($mediaRows as $index => $media)
+                        <div class="grid grid-cols-1 gap-3 border-b border-neutral-200 pb-3 last:border-0 last:pb-0 md:grid-cols-12">
+                            <div class="md:col-span-2">
+                                <label class="dk-label mb-1 block">نوع</label>
+                                <select name="media[{{ $index }}][type]" class="dk-select min-h-10">
+                                    <option value="image" @selected(($media['type'] ?? 'image') === 'image')>تصویر</option>
+                                    <option value="video" @selected(($media['type'] ?? '') === 'video')>ویدئو</option>
                                 </select>
-                            @elseif ($attribute->type === 'boolean')
-                                <select id="attr-{{ $attribute->code }}" name="attributes[{{ $attribute->code }}]">
-                                    <option value="">—</option>
-                                    <option value="1" @selected((string) $current === '1')>دارد</option>
-                                    <option value="0" @selected((string) $current === '0')>ندارد</option>
-                                </select>
-                            @elseif ($attribute->type === 'number')
-                                <input id="attr-{{ $attribute->code }}" type="number" step="any" name="attributes[{{ $attribute->code }}]"
-                                       value="{{ $current }}">
-                            @else
-                                <input id="attr-{{ $attribute->code }}" name="attributes[{{ $attribute->code }}]" value="{{ $current }}">
-                            @endif
+                            </div>
+                            <div class="md:col-span-6">
+                                <label class="dk-label mb-1 block">نشانی</label>
+                                <input name="media[{{ $index }}][url]" value="{{ $media['url'] ?? '' }}" dir="ltr" placeholder="https://…" class="dk-input numeric-ltr min-h-10">
+                            </div>
+                            <div class="md:col-span-4">
+                                <label class="dk-label mb-1 block">پوستر ویدئو</label>
+                                <input name="media[{{ $index }}][poster_url]" value="{{ $media['poster_url'] ?? '' }}" dir="ltr" class="dk-input numeric-ltr min-h-10">
+                            </div>
                         </div>
                     @endforeach
                 </div>
-            @else
-                <p class="muted" style="margin-top:18px">
-                    برای این دسته ویژگی‌ای تعریف نشده است؛ ادمین می‌تواند از «دسته‌بندی‌ها → ویرایش» ویژگی اضافه کند.
-                </p>
-            @endif
+            </x-ui.card>
 
-            <h2 style="margin-top:22px">گالری (تصویر یا ویدئو با نشانی)</h2>
-            @foreach ($mediaRows as $index => $media)
-                <div class="row" style="margin-bottom:8px">
-                    <div>
-                        <label>نوع</label>
-                        <select name="media[{{ $index }}][type]">
-                            <option value="image" @selected(($media['type'] ?? 'image') === 'image')>تصویر</option>
-                            <option value="video" @selected(($media['type'] ?? '') === 'video')>ویدئو</option>
-                        </select>
-                    </div>
-                    <div style="grid-column: span 2">
-                        <label>نشانی</label>
-                        <input name="media[{{ $index }}][url]" value="{{ $media['url'] ?? '' }}" dir="ltr" placeholder="https://…">
-                    </div>
-                    <div>
-                        <label>پوستر ویدئو</label>
-                        <input name="media[{{ $index }}][poster_url]" value="{{ $media['poster_url'] ?? '' }}" dir="ltr">
-                    </div>
+            <x-ui.card title="مشخصات فنی">
+                <div class="space-y-3">
+                    @foreach ($specRows as $index => $spec)
+                        <div class="grid grid-cols-1 gap-3 md:grid-cols-12">
+                            <div class="md:col-span-4">
+                                <label class="dk-label mb-1 block">عنوان</label>
+                                <input name="specs[{{ $index }}][label]" value="{{ $spec['label'] ?? '' }}" maxlength="120" class="dk-input min-h-10">
+                            </div>
+                            <div class="md:col-span-8">
+                                <label class="dk-label mb-1 block">مقدار</label>
+                                <input name="specs[{{ $index }}][value]" value="{{ $spec['value'] ?? '' }}" maxlength="500" class="dk-input min-h-10">
+                            </div>
+                        </div>
+                    @endforeach
                 </div>
-            @endforeach
+            </x-ui.card>
 
-            <h2 style="margin-top:22px">مشخصات فنی</h2>
-            @foreach ($specRows as $index => $spec)
-                <div class="row" style="margin-bottom:8px">
-                    <div>
-                        <label>عنوان</label>
-                        <input name="specs[{{ $index }}][label]" value="{{ $spec['label'] ?? '' }}" maxlength="120">
-                    </div>
-                    <div style="grid-column: span 2">
-                        <label>مقدار</label>
-                        <input name="specs[{{ $index }}][value]" value="{{ $spec['value'] ?? '' }}" maxlength="500">
-                    </div>
+            <x-ui.card title="تنوع‌ها (اختیاری)">
+                <div class="space-y-3">
+                    @foreach ($variantRows as $index => $variant)
+                        <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
+                            <div>
+                                <label class="dk-label mb-1 block">عنوان</label>
+                                <input name="variants[{{ $index }}][title]" value="{{ $variant['title'] ?? '' }}" maxlength="160" class="dk-input min-h-10">
+                            </div>
+                            <div>
+                                <label class="dk-label mb-1 block">SKU تنوع</label>
+                                <input name="variants[{{ $index }}][sku]" value="{{ $variant['sku'] ?? '' }}" maxlength="64" dir="ltr" class="dk-input numeric-ltr min-h-10">
+                            </div>
+                            <div>
+                                <label class="dk-label mb-1 block">موجودی تنوع</label>
+                                <input type="number" min="0" step="1" name="variants[{{ $index }}][on_hand]" value="{{ $variant['on_hand'] ?? '' }}" class="dk-input min-h-10">
+                            </div>
+                        </div>
+                    @endforeach
                 </div>
-            @endforeach
+            </x-ui.card>
 
-            <h2 style="margin-top:22px">انبار</h2>
-            <div class="row">
-                <div>
-                    <label for="stock">موجودی فعلی (عدد)</label>
-                    <input id="stock" type="number" min="0" step="1" name="stock" value="{{ old('stock', $stock) }}">
-                    <p class="muted" style="margin:6px 0 0">
-                        مقدار وارد‌شده «جایگزین» موجودی می‌شود، نه اضافه به آن؛ هر تغییر در گزارش انبار ثبت می‌شود.
-                    </p>
-                </div>
-            </div>
-
-            <h2 style="margin-top:22px">تنوع‌ها (اختیاری)</h2>
-            @foreach ($variantRows as $index => $variant)
-                <div class="row" style="margin-bottom:8px">
-                    <div>
-                        <label>عنوان</label>
-                        <input name="variants[{{ $index }}][title]" value="{{ $variant['title'] ?? '' }}" maxlength="160">
-                    </div>
-                    <div>
-                        <label>SKU تنوع</label>
-                        <input name="variants[{{ $index }}][sku]" value="{{ $variant['sku'] ?? '' }}" maxlength="64" dir="ltr">
-                    </div>
-                    <div>
-                        <label>موجودی تنوع</label>
-                        <input type="number" min="0" step="1" name="variants[{{ $index }}][on_hand]" value="{{ $variant['on_hand'] ?? '' }}">
-                    </div>
-                </div>
-            @endforeach
-
-            <div style="display:flex;gap:10px;margin-top:20px">
-                <button class="button" type="submit">{{ $product ? 'ذخیرهٔ تغییرات' : 'ثبت محصول' }}</button>
-                <a class="button ghost" href="{{ $panel === 'admin' ? route('admin.catalog.products.index') : route('supplier.products.index') }}">بازگشت</a>
+            <div class="flex flex-wrap items-center gap-3">
+                <x-ui.button type="submit" variant="primary" size="lg" icon="check-circle">
+                    {{ $product ? 'ذخیرهٔ تغییرات' : 'ثبت محصول' }}
+                </x-ui.button>
+                <x-ui.button :href="$backRoute" variant="secondary" size="lg">بازگشت</x-ui.button>
             </div>
         </form>
 
         @if ($product)
-            <form method="post" style="margin-top:14px"
-                  action="{{ $panel === 'admin' ? route('admin.catalog.products.destroy', $product) : route('supplier.products.destroy', $product) }}">
-                @csrf
-                @method('DELETE')
-                <button class="button danger" type="submit">بایگانی محصول</button>
-            </form>
+            <x-ui.card title="بایگانی محصول">
+                <form method="post" action="{{ $panel === 'admin' ? route('admin.catalog.products.destroy', $product) : route('supplier.products.destroy', $product) }}">
+                    @csrf
+                    @method('DELETE')
+                    <x-ui.button type="submit" variant="danger" icon="archive">بایگانی محصول</x-ui.button>
+                </form>
+            </x-ui.card>
         @endif
     </div>
-@endsection
+</x-layouts.panel>

@@ -1,19 +1,28 @@
-@extends('layouts.app')
+<x-layouts.auth title="بازیابی گذرواژه" heading="بازیابی گذرواژه با پیامک">
+    <x-slot:lead>
+        شمارهٔ موبایل حساب خود را وارد کنید تا کد بازیابی برایتان پیامک شود.
+    </x-slot:lead>
 
-@section('title', 'بازیابی گذرواژه')
-@section('heading', 'بازیابی گذرواژه با پیامک')
-@section('lead')
-    <p class="lead">شمارهٔ موبایل حساب خود را وارد کنید تا کد بازیابی برایتان پیامک شود.</p>
-@endsection
-
-@section('content')
-    <form method="post" action="{{ route('password.request.store') }}">
+    <form method="post" action="{{ route('password.request.store') }}" class="space-y-4">
         @csrf
-        <label for="mobile">شمارهٔ موبایل</label>
-        <input id="mobile" name="mobile" inputmode="numeric" value="{{ old('mobile') }}" required autofocus>
+        <x-ui.input
+            name="mobile"
+            label="شمارهٔ موبایل"
+            inputmode="numeric"
+            dir="ltr"
+            placeholder="09123456789"
+            autocomplete="tel"
+            required
+            autofocus
+        />
 
-        <button type="submit">ارسال کد بازیابی</button>
+        <x-ui.button type="submit" variant="primary" size="lg" class="w-full">ارسال کد بازیابی</x-ui.button>
     </form>
 
-    <p class="muted">برای حساب‌های داخلی (ادمین، فروشگاه، تأمین‌کننده) گذرواژه را مدیر سامانه بازنشانی می‌کند.</p>
-@endsection
+    <p class="m-0 border-t border-neutral-200 pt-4 text-xs leading-relaxed text-neutral-600">
+        برای حساب‌های داخلی (ادمین، فروشگاه، تأمین‌کننده) گذرواژه را مدیر سامانه بازنشانی می‌کند.
+    </p>
+    <p class="m-0 text-center text-xs">
+        <a href="{{ route('login') }}" class="font-semibold text-brand-700 no-underline hover:underline">بازگشت به صفحهٔ ورود</a>
+    </p>
+</x-layouts.auth>

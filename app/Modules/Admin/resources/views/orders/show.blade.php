@@ -1,46 +1,57 @@
-@extends('catalog::layouts.panel')
+<x-layouts.panel :title="'سفارش '.$order->order_number" panel="admin">
+    <div class="space-y-5">
+        <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div class="space-y-1.5">
+                <div class="flex flex-wrap items-center gap-2">
+                    <h1 class="m-0 text-xl font-extrabold text-neutral-900 md:text-2xl">
+                        سفارش <span class="numeric-ltr">{{ $order->order_number }}</span>
+                    </h1>
+                    <x-ui.badge :status="$order->status" />
+                    <x-ui.badge :status="$order->payment_status" />
+                </div>
+                <p class="m-0 text-sm text-neutral-600">
+                    خریدار: <strong class="text-neutral-900">{{ $order->buyer?->name ?? '—' }}</strong>
+                    (<span class="numeric-ltr">{{ $order->buyer?->mobile ?? '—' }}</span>)
+                    <span class="mx-1">·</span>
+                    مبلغ کل: <x-ui.price :amount="(int) $order->grand_total_amount" size="sm" />
+                </p>
+            </div>
+            <x-ui.button :href="route('admin.orders.index')" variant="secondary" size="sm" icon="arrow-right">
+                بازگشت به سفارش‌ها
+            </x-ui.button>
+        </div>
 
-@section('title', 'جزئیات سفارش')
-
-@section('content')
-    @php($labels = [
-        'awaiting_payment' => 'در انتظار پرداخت', 'paid' => 'پرداخت‌شده', 'awaiting_confirmation' => 'در انتظار تأیید',
-        'confirmed' => 'تأییدشده', 'preparing' => 'در حال آماده‌سازی', 'ready_to_ship' => 'آمادهٔ ارسال',
-        'shipped' => 'ارسال‌شده', 'delivered' => 'تحویل‌شده', 'completed' => 'تکمیل‌شده',
-        'cancelled' => 'لغوشده', 'expired' => 'منقضی‌شده',
-    ])
-
-    <div class="card">
-        <h1>سفارش {{ $order->order_number }}</h1>
-        <p class="muted" style="margin-top:-6px">
-            خریدار: {{ $order->buyer?->name ?? '—' }} ({{ $order->buyer?->mobile ?? '—' }})
-            — وضعیت: <span class="badge">{{ $labels[$order->status] ?? $order->status }}</span>
-            — پرداخت: {{ $order->payment_status }}
-            — مبلغ کل: <strong>{{ number_format((int) $order->grand_total_amount) }}</strong> تومان
-        </p>
-
-        <h2>زیرسفارش‌ها</h2>
-        <table>
-            <thead>
-            <tr><th>#</th><th>شمارهٔ زیرسفارش</th><th>تأمین‌کننده</th><th>وضعیت</th><th>بارنامه</th><th>مبلغ (تومان)</th><th></th></tr>
-            </thead>
-            <tbody>
-            @forelse ($order->subOrders as $subOrder)
+        <x-ui.card title="زیرسفارش‌ها" padding="none">
+            <x-ui.table class="rounded-none border-0" caption="زیرسفارش‌های این سفارش">
+                <thead>
                 <tr>
-                    <td>{{ $subOrder->id }}</td>
-                    <td>{{ $subOrder->sub_order_number }}</td>
-                    <td>{{ $subOrder->seller_name_snapshot }}</td>
-                    <td><span class="badge">{{ $labels[$subOrder->status] ?? $subOrder->status }}</span></td>
-                    <td>{{ $subOrder->waybill_number ?: '—' }}</td>
-                    <td>{{ number_format((int) $subOrder->total_amount) }}</td>
-                    <td><a href="{{ route('admin.sub-orders.show', $subOrder) }}">جزئیات</a></td>
+                    <th>#</th>
+                    <th>شمارهٔ زیرسفارش</th>
+                    <th>تأمین‌کننده</th>
+                    <th>وضعیت</th>
+                    <th>بارنامه</th>
+                    <th class="dk-num">مبلغ (تومان)</th>
+                    <th></th>
                 </tr>
-            @empty
-                <tr><td colspan="7" class="muted">زیرسفارشی ثبت نشده است.</td></tr>
-            @endforelse
-            </tbody>
-        </table>
+                </thead>
+                <tbody>
+                @forelse ($order->subOrders as $subOrder)
+                    <tr>
+                        <td class="tabular-nums">{{ \App\Shared\PersianFormat::number((int) $subOrder->id) }}</td>
+                        <td><span class="numeric-ltr font-semibold text-neutral-900">{{ $subOrder->sub_order_number }}</span></td>
+                        <td>{{ $subOrder->seller_name_snapshot }}</td>
+                        <td><x-ui.badge :status="$subOrder->status" /></td>
+                        <td><span class="numeric-ltr text-xs">{{ $subOrder->waybill_number ?: '—' }}</span></td>
+                        <td class="dk-num"><x-ui.price :amount="(int) $subOrder->total_amount" :unit="false" size="sm" /></td>
+                        <td class="text-end">
+                            <x-ui.button :href="route('admin.sub-orders.show', $subOrder)" variant="ghost" size="sm">جزئیات</x-ui.button>
+                        </td>
+                    </tr>
+                @empty
+                    <tr><td colspan="7" class="py-6 text-center text-neutral-600">زیرسفارشی ثبت نشده است.</td></tr>
+                @endforelse
+                </tbody>
+            </x-ui.table>
+        </x-ui.card>
     </div>
-
-    <p><a href="{{ route('admin.orders.index') }}">بازگشت به سفارش‌ها</a></p>
-@endsection
+</x-layouts.panel>

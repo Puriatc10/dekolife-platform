@@ -1,19 +1,26 @@
-@extends('layouts.app')
+<x-layouts.auth title="تأیید کد ورود" heading="تأیید کد ورود">
+    <x-slot:lead>
+        کد شش‌رقمی ارسال‌شده به <strong class="numeric-ltr text-neutral-900">{{ $mobile }}</strong> را وارد کنید.
+    </x-slot:lead>
 
-@section('title', 'تأیید کد ورود')
-@section('heading', 'تأیید کد ورود')
-@section('lead')
-    <p class="lead">کد شش‌رقمی ارسال‌شده به <strong dir="ltr">{{ $mobile }}</strong> را وارد کنید.</p>
-@endsection
-
-@section('content')
-    <form method="post" action="{{ route('login.otp.verify.store') }}">
+    <form method="post" action="{{ route('login.otp.verify.store') }}" class="space-y-4">
         @csrf
-        <label for="code">کد تأیید</label>
-        <input id="code" name="code" inputmode="numeric" maxlength="6" required autofocus>
+        <x-ui.input
+            name="code"
+            label="کد تأیید"
+            inputmode="numeric"
+            maxlength="6"
+            dir="ltr"
+            placeholder="------"
+            class="text-center font-mono text-lg tracking-[0.35em]"
+            required
+            autofocus
+        />
 
-        <button type="submit">ورود</button>
+        <x-ui.button type="submit" variant="primary" size="lg" class="w-full">ورود</x-ui.button>
     </form>
 
-    <p class="muted"><a href="{{ route('login.otp') }}">تغییر شمارهٔ موبایل</a></p>
-@endsection
+    <div class="border-t border-neutral-200 pt-4 text-center text-xs text-neutral-600">
+        <a href="{{ route('login.otp') }}" class="font-semibold text-brand-700 no-underline hover:underline">تغییر شمارهٔ موبایل</a>
+    </div>
+</x-layouts.auth>

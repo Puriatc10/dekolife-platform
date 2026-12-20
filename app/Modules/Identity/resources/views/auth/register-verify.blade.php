@@ -1,28 +1,30 @@
-@extends('layouts.app')
+<x-layouts.auth title="تأیید شماره موبایل" heading="کد تأیید را وارد کنید">
+    <x-slot:lead>
+        کد شش‌رقمی ارسال‌شده به <strong class="numeric-ltr text-neutral-900">{{ $mobile }}</strong> را وارد کنید و نام خود را بنویسید.
+    </x-slot:lead>
 
-@section('title', 'تأیید شماره موبایل')
-@section('heading', 'کد تأیید را وارد کنید')
-@section('lead')
-    <p class="lead">کد شش‌رقمی ارسال‌شده به <strong>{{ $mobile }}</strong> را وارد کنید و نام خود را بنویسید.</p>
-@endsection
-
-@section('content')
-    <form method="post" action="{{ route('register.verify.store') }}">
+    <form method="post" action="{{ route('register.verify.store') }}" class="space-y-4">
         @csrf
-        <label for="code">کد تأیید</label>
-        <input id="code" name="code" inputmode="numeric" maxlength="6" placeholder="------" required autofocus>
+        <x-ui.input
+            name="code"
+            label="کد تأیید"
+            inputmode="numeric"
+            maxlength="6"
+            dir="ltr"
+            placeholder="------"
+            class="text-center font-mono text-lg tracking-[0.35em]"
+            required
+            autofocus
+        />
 
-        <label for="name">نام و نام خانوادگی</label>
-        <input id="name" name="name" value="{{ old('name') }}" required>
+        <x-ui.input name="name" label="نام و نام خانوادگی" autocomplete="name" required />
+        <x-ui.input name="email" label="ایمیل (اختیاری)" type="email" dir="ltr" autocomplete="email" />
 
-        <label for="email">ایمیل (اختیاری)</label>
-        <input id="email" name="email" type="email" value="{{ old('email') }}">
-
-        <button type="submit">تأیید و ساخت حساب</button>
+        <x-ui.button type="submit" variant="primary" size="lg" class="w-full">تأیید و ساخت حساب</x-ui.button>
     </form>
 
-    <form method="post" action="{{ route('register.resend') }}" style="margin-top:10px;">
+    <form method="post" action="{{ route('register.resend') }}" class="pt-1">
         @csrf
-        <button type="submit" class="secondary">ارسال دوبارهٔ کد</button>
+        <x-ui.button type="submit" variant="secondary" size="sm" class="w-full">ارسال دوبارهٔ کد</x-ui.button>
     </form>
-@endsection
+</x-layouts.auth>

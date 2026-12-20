@@ -1,43 +1,51 @@
-@extends('catalog::layouts.panel')
+<x-layouts.panel title="پرداخت‌ها" panel="admin">
+    <div class="space-y-5">
+        <div>
+            <h1 class="m-0 text-xl font-extrabold text-neutral-900 md:text-2xl">پرداخت‌ها</h1>
+            <p class="m-0 mt-1 text-sm text-neutral-600">فهرست فقط‌خواندنی پرداخت‌ها.</p>
+        </div>
 
-@section('title', 'پرداخت‌ها')
-
-@section('content')
-    <div class="card">
-        <h1>پرداخت‌ها</h1>
-        <p class="muted" style="margin-top:-6px">فهرست فقط‌خواندنی پرداخت‌ها.</p>
-
-        <table>
+        <x-ui.table caption="فهرست پرداخت‌ها">
             <thead>
-            <tr><th>#</th><th>مرجع</th><th>سفارش</th><th>درگاه</th><th>مبلغ (تومان)</th><th>وضعیت</th><th>وضعیت اعمال</th><th>دریافتی</th><th>شروع</th></tr>
+            <tr>
+                <th>#</th>
+                <th>مرجع</th>
+                <th>سفارش</th>
+                <th>درگاه</th>
+                <th class="dk-num">مبلغ (تومان)</th>
+                <th>وضعیت</th>
+                <th>وضعیت اعمال</th>
+                <th class="dk-num">دریافتی</th>
+                <th>شروع</th>
+            </tr>
             </thead>
             <tbody>
             @forelse ($payments as $payment)
                 <tr>
-                    <td>{{ $payment->id }}</td>
-                    <td dir="ltr">{{ $payment->reference }}</td>
-                    <td>{{ $payment->order_id }}</td>
+                    <td class="tabular-nums">{{ \App\Shared\PersianFormat::number((int) $payment->id) }}</td>
+                    <td><span class="numeric-ltr font-mono text-xs">{{ $payment->reference }}</span></td>
+                    <td class="tabular-nums">{{ \App\Shared\PersianFormat::number((int) $payment->order_id) }}</td>
                     <td>{{ $payment->gateway_key }}</td>
-                    <td>{{ number_format((int) $payment->amount) }}</td>
-                    <td>{{ $payment->status }}</td>
-                    <td>{{ $payment->application_status }}</td>
-                    <td>{{ $payment->captured_amount !== null ? number_format((int) $payment->captured_amount) : '—' }}</td>
-                    <td>{{ $payment->initiated_at?->format('Y-m-d H:i') }}</td>
+                    <td class="dk-num"><x-ui.price :amount="(int) $payment->amount" :unit="false" size="sm" /></td>
+                    <td><x-ui.badge :status="$payment->status" /></td>
+                    <td><x-ui.badge :status="$payment->application_status" /></td>
+                    <td class="dk-num">
+                        @if ($payment->captured_amount !== null)
+                            <x-ui.price :amount="(int) $payment->captured_amount" :unit="false" size="sm" />
+                        @else
+                            —
+                        @endif
+                    </td>
+                    <td class="text-xs text-neutral-600 tabular-nums">{{ \App\Shared\PersianFormat::date($payment->initiated_at, true) }}</td>
                 </tr>
             @empty
-                <tr><td colspan="9" class="muted">پرداختی ثبت نشده است.</td></tr>
+                <tr><td colspan="9" class="py-8 text-center text-neutral-600">پرداختی ثبت نشده است.</td></tr>
             @endforelse
             </tbody>
-        </table>
+        </x-ui.table>
 
-        <div class="pagination">
-            @if (! $payments->onFirstPage())
-                <a class="button ghost" href="{{ $payments->previousPageUrl() }}">قبلی</a>
-            @endif
-            <span class="muted">صفحهٔ {{ $payments->currentPage() }} از {{ $payments->lastPage() }} — {{ $payments->total() }} پرداخت</span>
-            @if ($payments->hasMorePages())
-                <a class="button ghost" href="{{ $payments->nextPageUrl() }}">بعدی</a>
-            @endif
+        <div class="dk-card px-4 pb-4">
+            <x-ui.pagination :paginator="$payments" item-label="پرداخت" />
         </div>
     </div>
-@endsection
+</x-layouts.panel>

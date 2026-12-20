@@ -1,52 +1,41 @@
-@extends('catalog::layouts.panel')
+<x-layouts.panel title="دسته‌بندی‌ها" panel="admin">
+    <div class="space-y-5">
+        <div>
+            <h1 class="m-0 text-xl font-extrabold text-neutral-900 md:text-2xl">دسته‌بندی‌ها</h1>
+            <p class="m-0 mt-1 text-sm text-neutral-600">درخت حداکثر سه سطح دارد؛ حذف دسته‌ای که محصول یا زیرمجموعه دارد رد می‌شود.</p>
+        </div>
 
-@section('title', 'دسته‌بندی‌ها')
-
-@section('content')
-    <div class="card">
-        <h1>دسته‌بندی‌ها</h1>
-        <p class="muted" style="margin-top:-6px">درخت حداکثر سه سطح دارد؛ حذف دسته‌ای که محصول یا زیرمجموعه دارد رد می‌شود.</p>
-
-        <form method="post" action="{{ route('admin.catalog.categories.store') }}">
-            @csrf
-            <div class="row">
-                <div>
-                    <label for="name_fa">نام</label>
-                    <input id="name_fa" name="name_fa" required maxlength="160">
-                </div>
-                <div>
-                    <label for="slug">نشانی (slug، لاتین)</label>
-                    <input id="slug" name="slug" maxlength="120" dir="ltr" placeholder="wall-finish">
-                </div>
-                <div>
-                    <label for="parent_id">والد</label>
-                    <select id="parent_id" name="parent_id">
+        <x-ui.card title="افزودن دسته‌بندی جدید">
+            <form method="post" action="{{ route('admin.catalog.categories.store') }}" class="space-y-4">
+                @csrf
+                <div class="grid grid-cols-1 gap-4 md:grid-cols-4">
+                    <x-ui.input name="name_fa" label="نام" required maxlength="160" />
+                    <x-ui.input name="slug" label="نشانی (slug، لاتین)" maxlength="120" dir="ltr" placeholder="wall-finish" />
+                    <x-ui.input name="parent_id" label="والد" select>
                         <option value="">— بدون والد (ریشه) —</option>
                         @foreach ($options as $id => $label)
                             <option value="{{ $id }}">{{ $label }}</option>
                         @endforeach
-                    </select>
+                    </x-ui.input>
+                    <x-ui.input name="sort_order" label="ترتیب" type="number" min="0" value="0" />
                 </div>
+                <label class="inline-flex items-center gap-2 text-sm font-medium text-neutral-700">
+                    <input type="checkbox" name="is_active" value="1" checked class="h-4 w-4 accent-brand-600">
+                    <span>فعال</span>
+                </label>
                 <div>
-                    <label for="sort_order">ترتیب</label>
-                    <input id="sort_order" type="number" min="0" name="sort_order" value="0">
+                    <x-ui.button type="submit" variant="primary" icon="plus">افزودن دسته‌بندی</x-ui.button>
                 </div>
-            </div>
-            <label style="display:flex;gap:6px;align-items:center;margin-top:12px">
-                <input type="checkbox" name="is_active" value="1" checked style="width:auto"> فعال
-            </label>
-            <button class="button" type="submit" style="margin-top:12px">افزودن دسته‌بندی</button>
-        </form>
-    </div>
+            </form>
+        </x-ui.card>
 
-    <div class="card">
-        <table>
+        <x-ui.table caption="فهرست دسته‌بندی‌ها">
             <thead>
             <tr>
                 <th>نام</th>
                 <th>slug</th>
-                <th>محصولات</th>
-                <th>ویژگی‌ها</th>
+                <th class="dk-num">محصولات</th>
+                <th class="dk-num">ویژگی‌ها</th>
                 <th>وضعیت</th>
                 <th></th>
             </tr>
@@ -54,28 +43,28 @@
             <tbody>
             @forelse ($categories as $category)
                 <tr>
-                    <td style="padding-inline-start:{{ 6 + $category->depth * 22 }}px">{{ $category->name_fa }}</td>
-                    <td dir="ltr" class="muted">{{ $category->slug }}</td>
-                    <td>{{ $category->products_count }}</td>
-                    <td>{{ $category->attributes->count() }}</td>
-                    <td>
-                        <span class="badge {{ $category->is_active ? '' : 'draft' }}">{{ $category->is_active ? 'فعال' : 'غیرفعال' }}</span>
+                    <td style="padding-inline-start:{{ 16 + $category->depth * 22 }}px" class="font-semibold text-neutral-900">
+                        {{ $category->name_fa }}
                     </td>
+                    <td><span class="numeric-ltr text-xs text-neutral-600">{{ $category->slug }}</span></td>
+                    <td class="dk-num">{{ \App\Shared\PersianFormat::number((int) $category->products_count) }}</td>
+                    <td class="dk-num">{{ \App\Shared\PersianFormat::number($category->attributes->count()) }}</td>
+                    <td><x-ui.badge :status="$category->is_active ? 'active' : 'inactive'" /></td>
                     <td>
-                        <div class="actions">
-                            <a class="button ghost" href="{{ route('admin.catalog.categories.edit', $category) }}">ویرایش</a>
-                            <form class="inline-form" method="post" action="{{ route('admin.catalog.categories.destroy', $category) }}">
+                        <div class="flex items-center gap-1.5">
+                            <x-ui.button :href="route('admin.catalog.categories.edit', $category)" variant="secondary" size="sm">ویرایش</x-ui.button>
+                            <form method="post" action="{{ route('admin.catalog.categories.destroy', $category) }}" class="m-0">
                                 @csrf
                                 @method('DELETE')
-                                <button class="button danger" type="submit">حذف</button>
+                                <x-ui.button type="submit" variant="danger" size="sm">حذف</x-ui.button>
                             </form>
                         </div>
                     </td>
                 </tr>
             @empty
-                <tr><td colspan="6" class="muted">دسته‌بندی‌ای ثبت نشده است.</td></tr>
+                <tr><td colspan="6" class="py-8 text-center text-neutral-600">دسته‌بندی‌ای ثبت نشده است.</td></tr>
             @endforelse
             </tbody>
-        </table>
+        </x-ui.table>
     </div>
-@endsection
+</x-layouts.panel>

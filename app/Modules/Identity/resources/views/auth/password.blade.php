@@ -1,42 +1,47 @@
-<!doctype html>
-<html lang="fa" dir="rtl">
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>تغییر گذرواژه — {{ config('app.brand.fa') }}</title>
-    <style>
-        body { font-family: Vazirmatn, Tahoma, sans-serif; background:#f7f7f8; margin:0; color:#111827; }
-        main { max-width: 400px; margin: 10vh auto; background:#fff; border-radius:12px; padding:26px; box-shadow:0 1px 3px rgba(0,0,0,.08); }
-        h1 { font-size:1.05rem; margin:0 0 8px; }
-        label { display:block; font-size:.82rem; color:#4b5563; margin:12px 0 5px; }
-        input { width:100%; padding:10px; border:1px solid #d1d5db; border-radius:8px; }
-        button { margin-top:18px; width:100%; padding:11px; border:0; border-radius:8px; background:#2563eb; color:#fff; cursor:pointer; }
-        .errors { color:#b91c1c; font-size:.82rem; margin-top:10px; }
-        .muted { color:#6b7280; font-size:.78rem; margin-top:12px; }
-    </style>
-</head>
-<body>
-<main>
-    <h1>تغییر گذرواژهٔ نخستین ورود</h1>
-    <p class="muted">برای ادامه، گذرواژهٔ موقت خود را با یک گذرواژهٔ تازه جایگزین کنید.</p>
+<x-layouts.auth title="تغییر گذرواژه" heading="تغییر گذرواژهٔ نخستین ورود">
+    <x-slot:lead>
+        برای ادامه، گذرواژهٔ موقت خود را با یک گذرواژهٔ تازه جایگزین کنید.
+    </x-slot:lead>
 
-    <form method="post" action="{{ route('password.update') }}">
+    <form method="post" action="{{ route('password.update') }}" class="space-y-4">
         @csrf
-        <label for="current_password">گذرواژهٔ فعلی</label>
-        <input id="current_password" name="current_password" type="password" required autofocus>
+        <x-ui.input
+            name="current_password"
+            label="گذرواژهٔ فعلی"
+            type="password"
+            autocomplete="current-password"
+            password-toggle
+            required
+            autofocus
+        />
 
-        <label for="password">گذرواژهٔ جدید</label>
-        <input id="password" name="password" type="password" required>
+        <x-ui.input
+            name="password"
+            label="گذرواژهٔ جدید"
+            type="password"
+            autocomplete="new-password"
+            password-toggle
+            required
+        />
 
-        <label for="password_confirmation">تکرار گذرواژهٔ جدید</label>
-        <input id="password_confirmation" name="password_confirmation" type="password" required>
+        <x-ui.input
+            name="password_confirmation"
+            label="تکرار گذرواژهٔ جدید"
+            type="password"
+            autocomplete="new-password"
+            password-toggle
+            required
+        />
 
-        <button type="submit">ثبت گذرواژهٔ جدید</button>
+        <x-ui.button type="submit" variant="primary" size="lg" class="w-full">ثبت گذرواژهٔ جدید</x-ui.button>
     </form>
 
-    @if ($errors->any())
-        <p class="errors">{{ $errors->first() }}</p>
-    @endif
-</main>
-</body>
-</html>
+    @auth
+        <div class="border-t border-neutral-200 pt-4">
+            <form method="post" action="{{ route('logout') }}" class="m-0">
+                @csrf
+                <x-ui.button type="submit" variant="danger" size="sm" icon="log-out" class="w-full">خروج از حساب</x-ui.button>
+            </form>
+        </div>
+    @endauth
+</x-layouts.auth>

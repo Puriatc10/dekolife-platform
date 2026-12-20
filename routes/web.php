@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Http\Controllers\HealthController;
+use App\Http\Controllers\HomeController;
 use App\Http\Controllers\PwaController;
 use Illuminate\Support\Facades\Route;
 
@@ -20,6 +21,4 @@ Route::get('/health', HealthController::class)->name('health');
 // entry for `.webmanifest`, and a manifest served as octet-stream is ignored by browsers.
 Route::get('/manifest.webmanifest', [PwaController::class, 'manifest'])->name('pwa.manifest');
 
-Route::get('/', function () {
-    return view('welcome');
-})->name('home');
+Route::get('/', HomeController::class)->name('home');
