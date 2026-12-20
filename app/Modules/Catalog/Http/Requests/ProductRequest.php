@@ -80,6 +80,17 @@ class ProductRequest extends FormRequest
     {
         return [
             'prices.consumer.amount.required' => 'قیمت سطح مصرف‌کننده (پیش‌فرض) الزامی است.',
+            'prices.consumer.amount.integer' => 'مبلغ قیمت باید عدد صحیح نامنفی باشد.',
+            'prices.consumer.amount.min' => 'مبلغ قیمت نمی‌تواند منفی باشد.',
+            'prices.required' => 'قیمت سطح پیش‌فرض الزامی است.',
+            'prices.*.amount.integer' => 'مبلغ قیمت باید عدد صحیح نامنفی باشد.',
+            'prices.*.amount.min' => 'مبلغ قیمت نمی‌تواند منفی باشد.',
+            'prices.*.discount_percent.integer' => 'درصد تخفیف باید عدد صحیح بین ۰ و ۹۰ باشد.',
+            'prices.*.discount_percent.between' => 'درصد تخفیف باید بین ۰ و ۹۰ باشد.',
+            'stock.integer' => 'موجودی انبار باید عدد صحیح نامنفی باشد.',
+            'stock.min' => 'موجودی انبار نمی‌تواند منفی شود.',
+            'variants.*.on_hand.integer' => 'موجودی تنوع باید عدد صحیح نامنفی باشد.',
+            'variants.*.on_hand.min' => 'موجودی تنوع نمی‌تواند منفی شود.',
             'sku.unique' => 'این کد کالا قبلاً ثبت شده است.',
             'category_id.required' => 'دسته‌بندی محصول را انتخاب کنید.',
             'media.max' => 'حداکثر ۱۲ فایل رسانه مجاز است.',

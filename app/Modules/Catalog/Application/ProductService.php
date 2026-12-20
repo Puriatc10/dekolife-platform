@@ -117,7 +117,7 @@ final class ProductService
                 throw new DomainException('قیمت محصول برای سطح پیش‌فرض لازم است.');
             }
 
-            if (array_key_exists('stock', $data)) {
+            if (array_key_exists('stock', $data) && $data['stock'] !== null && $data['stock'] !== '') {
                 $this->stock->setOnHand(
                     (int) $product->getKey(),
                     null,
@@ -318,7 +318,7 @@ final class ProductService
 
             $keep[] = $variant->getKey();
 
-            if (array_key_exists('on_hand', $item)) {
+            if (array_key_exists('on_hand', $item) && $item['on_hand'] !== null && $item['on_hand'] !== '') {
                 $this->stock->setOnHand(
                     (int) $product->getKey(),
                     (int) $variant->getKey(),

@@ -8,6 +8,8 @@ use App\Modules\Admin\Application\AuditLogger;
 use App\Modules\Catalog\Domain\Models\Product;
 use App\Modules\Inventory\Application\StockService;
 use App\Modules\Inventory\Domain\Models\StockMovement;
+use App\Shared\Commerce\CommerceException;
+use DomainException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -34,16 +36,28 @@ final class StockController
             'on_hand' => ['required', 'integer', 'min:0'],
             'reason' => ['required', Rule::in([StockMovement::REASON_RESTOCK, StockMovement::REASON_CORRECTION])],
             'note' => ['nullable', 'string', 'max:255'],
+        ], [
+            'on_hand.required' => 'مقدار موجودی را وارد کنید.',
+            'on_hand.integer' => 'موجودی انبار باید عدد صحیح نامنفی باشد.',
+            'on_hand.min' => 'موجودی انبار نمی‌تواند منفی شود.',
+            'reason.required' => 'دلیل تغییر موجودی را انتخاب کنید.',
+            'reason.in' => 'دلیل تغییر موجودی معتبر نیست.',
+            'note.string' => 'یادداشت باید متن باشد.',
+            'note.max' => 'یادداشت حداکثر ۲۵۵ نویسه است.',
         ]);
 
-        $this->stock->setOnHand(
-            (int) $product->getKey(),
-            null,
-            (int) $data['on_hand'],
-            (string) $data['reason'],
-            $request->user(),
-            note: $data['note'] ?? null,
-        );
+        try {
+            $this->stock->setOnHand(
+                (int) $product->getKey(),
+                null,
+                (int) $data['on_hand'],
+                (string) $data['reason'],
+                $request->user(),
+                note: $data['note'] ?? null,
+            );
+        } catch (CommerceException|DomainException $e) {
+            return back()->withErrors(['on_hand' => $e->getMessage()])->withInput();
+        }
 
         $this->audit->log('catalog.stock.adjusted', [
             'product' => $product->sku,
