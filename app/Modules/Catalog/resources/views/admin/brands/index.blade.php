@@ -1,67 +1,63 @@
-@extends('catalog::layouts.panel')
+<x-layouts.panel title="برندها" panel="admin">
+    <div class="space-y-5">
+        <div>
+            <h1 class="m-0 text-xl font-extrabold text-neutral-900 md:text-2xl">برندها</h1>
+            <p class="m-0 mt-1 text-sm text-neutral-600">برند یک فیلتر سراسری است؛ برندی که محصول دارد حذف نمی‌شود، غیرفعال می‌شود.</p>
+        </div>
 
-@section('title', 'برندها')
-
-@section('content')
-    <div class="card">
-        <h1>برندها</h1>
-        <p class="muted" style="margin-top:-6px">برند یک فیلتر سراسری است؛ برندی که محصول دارد حذف نمی‌شود، غیرفعال می‌شود.</p>
-
-        <form method="post" action="{{ route('admin.catalog.brands.store') }}">
-            @csrf
-            <div class="row">
-                <div>
-                    <label for="name_fa">نام فارسی</label>
-                    <input id="name_fa" name="name_fa" required maxlength="160">
+        <x-ui.card title="افزودن برند جدید">
+            <form method="post" action="{{ route('admin.catalog.brands.store') }}" class="space-y-4">
+                @csrf
+                <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
+                    <x-ui.input name="name_fa" label="نام فارسی" required maxlength="160" />
+                    <x-ui.input name="name_en" label="نام لاتین" maxlength="160" dir="ltr" />
+                    <x-ui.input name="slug" label="slug (اختیاری)" maxlength="120" dir="ltr" />
                 </div>
-                <div>
-                    <label for="name_en">نام لاتین</label>
-                    <input id="name_en" name="name_en" maxlength="160" dir="ltr">
-                </div>
-                <div>
-                    <label for="slug">slug (اختیاری)</label>
-                    <input id="slug" name="slug" maxlength="120" dir="ltr">
-                </div>
-            </div>
-            <button class="button" type="submit" style="margin-top:12px">افزودن برند</button>
-        </form>
-    </div>
+                <x-ui.button type="submit" variant="primary" icon="plus">افزودن برند</x-ui.button>
+            </form>
+        </x-ui.card>
 
-    <div class="card">
-        <table>
+        <x-ui.table caption="فهرست برندها">
             <thead>
-            <tr><th>نام</th><th>slug</th><th>محصولات</th><th>وضعیت</th><th></th></tr>
+            <tr>
+                <th>ویرایش نام</th>
+                <th>slug</th>
+                <th class="dk-num">محصولات</th>
+                <th>وضعیت</th>
+                <th></th>
+            </tr>
             </thead>
             <tbody>
             @forelse ($brands as $brand)
                 <tr>
-                    <td>
-                        <form method="post" action="{{ route('admin.catalog.brands.update', $brand) }}" class="actions" style="gap:6px">
+                    <td class="min-w-[340px]">
+                        <form method="post" action="{{ route('admin.catalog.brands.update', $brand) }}" class="flex flex-wrap items-center gap-2">
                             @csrf
                             @method('PATCH')
-                            <input name="name_fa" value="{{ $brand->name_fa }}" required maxlength="160" style="min-width:140px">
-                            <input name="name_en" value="{{ $brand->name_en }}" maxlength="160" dir="ltr" style="min-width:120px">
-                            <label style="display:flex;gap:4px;align-items:center;margin:0;font-size:.78rem">
-                                <input type="checkbox" name="is_active" value="1" style="width:auto" @checked($brand->is_active)> فعال
+                            <input name="name_fa" value="{{ $brand->name_fa }}" aria-label="نام فارسی" required maxlength="160" class="dk-input min-h-9 w-36 text-xs">
+                            <input name="name_en" value="{{ $brand->name_en }}" aria-label="نام لاتین" maxlength="160" dir="ltr" class="dk-input numeric-ltr min-h-9 w-32 text-xs">
+                            <label class="inline-flex items-center gap-1.5 text-xs font-medium text-neutral-700">
+                                <input type="checkbox" name="is_active" value="1" class="h-4 w-4 accent-brand-600" @checked($brand->is_active)>
+                                <span>فعال</span>
                             </label>
-                            <button class="button" type="submit">ذخیره</button>
+                            <x-ui.button type="submit" variant="primary" size="sm">ذخیره</x-ui.button>
                         </form>
                     </td>
-                    <td dir="ltr" class="muted">{{ $brand->slug }}</td>
-                    <td>{{ $brand->products_count }}</td>
-                    <td><span class="badge {{ $brand->is_active ? '' : 'draft' }}">{{ $brand->is_active ? 'فعال' : 'غیرفعال' }}</span></td>
+                    <td><span class="numeric-ltr text-xs text-neutral-600">{{ $brand->slug }}</span></td>
+                    <td class="dk-num">{{ \App\Shared\PersianFormat::number((int) $brand->products_count) }}</td>
+                    <td><x-ui.badge :status="$brand->is_active ? 'active' : 'inactive'" /></td>
                     <td>
-                        <form method="post" action="{{ route('admin.catalog.brands.destroy', $brand) }}">
+                        <form method="post" action="{{ route('admin.catalog.brands.destroy', $brand) }}" class="m-0">
                             @csrf
                             @method('DELETE')
-                            <button class="button danger" type="submit">حذف</button>
+                            <x-ui.button type="submit" variant="danger" size="sm">حذف</x-ui.button>
                         </form>
                     </td>
                 </tr>
             @empty
-                <tr><td colspan="5" class="muted">برندی ثبت نشده است.</td></tr>
+                <tr><td colspan="5" class="py-8 text-center text-neutral-600">برندی ثبت نشده است.</td></tr>
             @endforelse
             </tbody>
-        </table>
+        </x-ui.table>
     </div>
-@endsection
+</x-layouts.panel>

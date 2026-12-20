@@ -1,73 +1,94 @@
-<!doctype html>
-<html lang="fa" dir="rtl">
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    @include('partials.pwa')
-    <title>{{ $role->labelFa() }} — {{ config('app.brand.fa') }}</title>
-    <style>
-        body { font-family: Vazirmatn, Tahoma, sans-serif; background:#f7f7f8; margin:0; color:#111827; }
-        header { background:#fff; border-bottom:1px solid #e5e7eb; padding:14px 20px; display:flex; justify-content:space-between; align-items:center; }
-        main { max-width: 780px; margin: 28px auto; padding: 0 16px; }
-        .card { background:#fff; border-radius:12px; padding:20px; box-shadow:0 1px 3px rgba(0,0,0,.06); }
-        .pill { display:inline-block; background:#eef2ff; color:#3730a3; border-radius:999px; padding:3px 10px; font-size:.78rem; }
-        .muted { color:#6b7280; font-size:.85rem; line-height:1.9; }
-    </style>
-</head>
-<body>
-<header>
-    <strong>{{ config('app.brand.fa') }}</strong>
-    <span class="muted">سطح فعال: <span class="pill">{{ $role->labelFa() }}</span></span>
-</header>
-<main>
-    <div class="card">
-        <h1 style="font-size:1.05rem;margin:0 0 10px">پنل {{ $role->labelFa() }}</h1>
-        <p class="muted">
-            این صفحه فقط اثبات دسترسی است: نقش فعال شما «{{ $role->labelFa() }}» است و مسیر
-            <code>/{{ $panel }}</code> به همین سطح تعلق دارد. دادهٔ این پنل در فازهای بعدی اضافه می‌شود.
-        </p>
-        @if ($role === \App\Modules\Identity\Domain\RoleCode::Consumer)
-            <p style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap;">
-                <a href="{{ route('account.orders.index') }}" style="display:inline-block;padding:8px 14px;border-radius:8px;background:#2563eb;color:#fff;text-decoration:none;font-size:.85rem;">سفارش‌های من</a>
-                <a href="{{ route('cart.show') }}" style="display:inline-block;padding:8px 14px;border-radius:8px;border:1px solid #2563eb;color:#2563eb;text-decoration:none;font-size:.85rem;">سبد خرید</a>
-                <a href="{{ route('catalog.index') }}" style="display:inline-block;padding:8px 14px;border-radius:8px;border:1px solid #2563eb;color:#2563eb;text-decoration:none;font-size:.85rem;">رفتن به فروشگاه</a>
-            </p>
-        @elseif ($role === \App\Modules\Identity\Domain\RoleCode::Store)
-            <p style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap;">
-                <a href="{{ route('store.orders.index') }}" style="display:inline-block;padding:8px 14px;border-radius:8px;background:#2563eb;color:#fff;text-decoration:none;font-size:.85rem;">سفارش‌های من</a>
-                <a href="{{ route('cart.show') }}" style="display:inline-block;padding:8px 14px;border-radius:8px;border:1px solid #2563eb;color:#2563eb;text-decoration:none;font-size:.85rem;">سبد خرید</a>
-                <a href="{{ route('catalog.index') }}" style="display:inline-block;padding:8px 14px;border-radius:8px;border:1px solid #2563eb;color:#2563eb;text-decoration:none;font-size:.85rem;">مشاهدهٔ قیمت عمده در فروشگاه</a>
-            </p>
-        @elseif ($role === \App\Modules\Identity\Domain\RoleCode::Supplier)
-            <p style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap;">
-                <a href="{{ route('supplier.sub-orders.index') }}" style="display:inline-block;padding:8px 14px;border-radius:8px;background:#2563eb;color:#fff;text-decoration:none;font-size:.85rem;">زیرسفارش‌های من</a>
-                <a href="{{ route('supplier.products.index') }}" style="display:inline-block;padding:8px 14px;border-radius:8px;border:1px solid #2563eb;color:#2563eb;text-decoration:none;font-size:.85rem;">محصولات من</a>
-            </p>
+<x-layouts.panel :title="'پنل '.$role->labelFa()" :panel="$panel">
+    <div class="space-y-5">
+        <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div class="space-y-1">
+                <div class="flex flex-wrap items-center gap-2">
+                    <h1 class="m-0 text-xl font-extrabold text-neutral-900 md:text-2xl">پنل {{ $role->labelFa() }}</h1>
+                    <x-ui.badge tone="brand" :label="$role->labelFa()" icon="shield-check" />
+                </div>
+                <p class="m-0 text-sm text-neutral-600">
+                    خوش آمدید، {{ $user?->name }}. آمار و میان‌برهای متناسب با سطح فعال شما (<span class="numeric-ltr font-semibold">/{{ $panel }}</span>) اینجا نمایش داده می‌شود.
+                </p>
+            </div>
+        </div>
+
+        {{-- Real role-scoped counters --}}
+        @if ($role === \App\Modules\Identity\Domain\RoleCode::Supplier)
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <x-ui.stat label="کل محصولات من" :value="$counters['products_total'] ?? 0" icon="package" tone="brand" :href="route('supplier.products.index')" />
+                <x-ui.stat label="منتشرشده در فروشگاه" :value="$counters['products_published'] ?? 0" icon="check-circle" tone="success" :href="route('supplier.products.index')" />
+                <x-ui.stat label="زیرسفارش در انتظار تأیید" :value="$counters['sub_orders_paid'] ?? 0" icon="clock" tone="warning" :href="route('supplier.sub-orders.index', ['status' => 'paid'])" />
+                <x-ui.stat label="زیرسفارش ارسال‌شده" :value="$counters['sub_orders_shipped'] ?? 0" icon="truck" tone="info" :href="route('supplier.sub-orders.index', ['status' => 'shipped'])" />
+            </div>
+
+            <x-ui.card title="اقدام‌های سریع تأمین‌کننده">
+                <div class="flex flex-wrap gap-2.5">
+                    <x-ui.button :href="route('supplier.sub-orders.index')" variant="primary" icon="truck">زیرسفارش‌های من</x-ui.button>
+                    <x-ui.button :href="route('supplier.products.index')" variant="secondary" icon="package">محصولات من</x-ui.button>
+                    <x-ui.button :href="route('supplier.products.create')" variant="ghost" icon="plus">افزودن محصول جدید</x-ui.button>
+                </div>
+            </x-ui.card>
         @elseif ($role === \App\Modules\Identity\Domain\RoleCode::Marketer)
-            <p style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap;">
-                <a href="{{ route('marketer.referral') }}"
-                   style="display:inline-block;padding:8px 14px;border-radius:8px;background:#2563eb;color:#fff;text-decoration:none;font-size:.85rem;">
-                    لینک و QR معرفی من
-                </a>
-                <a href="{{ route('marketer.commissions.index') }}"
-                   style="display:inline-block;padding:8px 14px;border-radius:8px;border:1px solid #2563eb;color:#2563eb;text-decoration:none;font-size:.85rem;">
-                    کمیسیون‌های من
-                </a>
-            </p>
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <x-ui.stat label="کل درخواست‌های معرفی‌شده" :value="$counters['referrals_total'] ?? 0" icon="store" tone="brand" :href="route('marketer.referral')" />
+                <x-ui.stat label="فروشگاه‌های تأییدشده" :value="$counters['referrals_approved'] ?? 0" icon="check-circle" tone="success" :href="route('marketer.referral')" />
+                <x-ui.stat label="کمیسیون‌های در انتظار" :value="$counters['commissions_pending_count'] ?? 0" icon="clock" tone="warning" :href="route('marketer.commissions.index')" />
+                <x-ui.stat label="جمع خالص کمیسیون در انتظار" :value="\App\Shared\PersianFormat::money($counters['commissions_pending_total'] ?? 0)" icon="wallet" tone="accent" :href="route('marketer.commissions.index')" />
+            </div>
+
+            <x-ui.card title="اقدام‌های سریع بازاریاب">
+                <div class="flex flex-wrap gap-2.5">
+                    <x-ui.button :href="route('marketer.referral')" variant="primary" icon="qr-code">لینک و QR معرفی من</x-ui.button>
+                    <x-ui.button :href="route('marketer.commissions.index')" variant="secondary" icon="wallet">کمیسیون‌های من</x-ui.button>
+                </div>
+            </x-ui.card>
+        @elseif ($role === \App\Modules\Identity\Domain\RoleCode::Store)
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <x-ui.stat label="کل سفارش‌ها" :value="$counters['orders_total'] ?? 0" icon="package" tone="brand" :href="route('store.orders.index')" />
+                <x-ui.stat label="در انتظار پرداخت" :value="$counters['orders_awaiting_payment'] ?? 0" icon="clock" tone="warning" :href="route('store.orders.index')" />
+                <x-ui.stat label="در حال ارسال" :value="$counters['orders_shipped'] ?? 0" icon="truck" tone="info" :href="route('store.orders.index')" />
+                <x-ui.stat label="امتیاز فعلی" :value="$counters['points_balance'] ?? 0" icon="award" tone="accent" :href="route('cart.show')" />
+            </div>
+
+            <x-ui.card title="اقدام‌های سریع فروشگاه">
+                <div class="flex flex-wrap gap-2.5">
+                    <x-ui.button :href="route('store.orders.index')" variant="primary" icon="package">سفارش‌های من</x-ui.button>
+                    <x-ui.button :href="route('cart.show')" variant="secondary" icon="shopping-cart">سبد خرید</x-ui.button>
+                    <x-ui.button :href="route('catalog.index')" variant="ghost" icon="store">مشاهدهٔ قیمت عمده در فروشگاه</x-ui.button>
+                </div>
+            </x-ui.card>
+        @else
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <x-ui.stat label="کل سفارش‌ها" :value="$counters['orders_total'] ?? 0" icon="package" tone="brand" :href="route('account.orders.index')" />
+                <x-ui.stat label="در انتظار پرداخت" :value="$counters['orders_awaiting_payment'] ?? 0" icon="clock" tone="warning" :href="route('account.orders.index')" />
+                <x-ui.stat label="در حال ارسال" :value="$counters['orders_shipped'] ?? 0" icon="truck" tone="info" :href="route('account.orders.index')" />
+                <x-ui.stat label="امتیاز فعلی" :value="$counters['points_balance'] ?? 0" icon="award" tone="accent" :href="route('cart.show')" />
+            </div>
+
+            <x-ui.card title="اقدام‌های سریع خریدار">
+                <div class="flex flex-wrap gap-2.5">
+                    <x-ui.button :href="route('account.orders.index')" variant="primary" icon="package">سفارش‌های من</x-ui.button>
+                    <x-ui.button :href="route('cart.show')" variant="secondary" icon="shopping-cart">سبد خرید</x-ui.button>
+                    <x-ui.button :href="route('catalog.index')" variant="ghost" icon="grid">رفتن به فروشگاه</x-ui.button>
+                </div>
+            </x-ui.card>
         @endif
+
         @if ($user && count($user->roleCodes()) > 1)
-            <form method="post" action="{{ route('panel.role.switch') }}">
-                @csrf
-                <label class="muted" for="role">تغییر سطح فعال</label>
-                <select id="role" name="role" style="padding:8px;border:1px solid #d1d5db;border-radius:8px">
-                    @foreach ($user->roleCodes() as $code)
-                        <option value="{{ $code }}" @selected($code === $role->value)>{{ $code }}</option>
-                    @endforeach
-                </select>
-                <button type="submit" style="padding:8px 14px;border:0;border-radius:8px;background:#2563eb;color:#fff">اعمال</button>
-            </form>
+            <x-ui.card title="تغییر سطح فعال">
+                <form method="post" action="{{ route('panel.role.switch') }}" class="flex flex-wrap items-end gap-3">
+                    @csrf
+                    <div class="min-w-[200px] flex-1">
+                        <label for="role" class="dk-label mb-1.5 block">سطح کاربری</label>
+                        <select id="role" name="role" class="dk-select">
+                            @foreach ($user->roleCodes() as $code)
+                                <option value="{{ $code }}" @selected($code === $role->value)>{{ \App\Shared\PersianFormat::roleLabel($code) }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <x-ui.button type="submit" variant="primary">اعمال</x-ui.button>
+                </form>
+            </x-ui.card>
         @endif
     </div>
-</main>
-</body>
-</html>
+</x-layouts.panel>

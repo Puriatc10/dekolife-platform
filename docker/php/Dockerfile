@@ -22,6 +22,7 @@ COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
 
 COPY vite.config.js ./
+COPY app ./app
 COPY resources ./resources
 COPY public ./public
 

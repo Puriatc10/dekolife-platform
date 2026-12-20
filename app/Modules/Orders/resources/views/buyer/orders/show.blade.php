@@ -1,101 +1,137 @@
-@extends('layouts.app')
-
-@section('title', 'جزئیات سفارش')
-@section('heading', 'سفارش ' . $order->order_number)
-@section('width', 'wide')
-@section('lead')
-    <p class="lead">
-        وضعیت هر تأمین‌کننده و شمارهٔ بارنامه را اینجا می‌بینید؛ پس از دریافت کالا، تحویل را ثبت کنید.
-        مبلغ کل: <strong>{{ number_format((int) $order->grand_total_amount) }}</strong> تومان
-        — وضعیت پرداخت: {{ $order->payment_status }}
-    </p>
-    <p class="muted" style="margin-bottom:12px;">
-        امتیاز شما: <strong>{{ number_format($pointsBalance) }}</strong>
-        — تخفیف فاکتور بعدی: <strong>{{ $tierPercent > 0 ? $tierPercent.'٪' : 'ندارد' }}</strong>
-        — <a href="{{ route('cart.show') }}">سبد خرید</a>
-    </p>
-@endsection
-
-@section('content')
-    @if ($order->isAwaitingPayment() && $order->expires_at->isFuture())
-        <form method="post" action="{{ route('orders.pay', $order) }}" style="margin-bottom:14px;">
-            @csrf
-            <button type="submit">پرداخت سفارش</button>
-            <span class="muted" style="display:inline-block;margin-inline-start:8px;">
-                مهلت پرداخت تا {{ $order->expires_at->format('H:i') }} (وقت سرور UTC)
-            </span>
-        </form>
-    @endif
-
-    @php($labels = [
-        'awaiting_payment' => 'در انتظار پرداخت', 'paid' => 'پرداخت‌شده', 'awaiting_confirmation' => 'در انتظار تأیید',
-        'confirmed' => 'تأییدشده', 'preparing' => 'در حال آماده‌سازی', 'ready_to_ship' => 'آمادهٔ ارسال',
-        'shipped' => 'ارسال‌شده', 'delivered' => 'تحویل‌شده', 'completed' => 'تکمیل‌شده',
-        'cancelled' => 'لغوشده', 'expired' => 'منقضی‌شده',
-    ])
-
+<x-layouts.panel :title="'سفارش '.$order->order_number">
     @php($address = $order->address_snapshot_json)
 
-    <div style="border:1px solid #f3f4f6;border-radius:10px;padding:12px;margin-bottom:14px;">
-        <h2 style="font-size:.95rem;margin:0 0 6px;">نشانی تحویل</h2>
-        @if (is_array($address) && $address !== [])
-            <p class="muted" style="margin:0;line-height:2;">
-                نام گیرنده: <strong>{{ $address['receiver_name'] ?? '—' }}</strong>
-                — موبایل: <strong dir="ltr">{{ $address['receiver_mobile'] ?? '—' }}</strong>
-                — استان: {{ $address['province'] ?? '—' }}
-                — شهر: {{ $address['city'] ?? '—' }}
-                — کد پستی: <span dir="ltr">{{ $address['postal_code'] ?? '—' }}</span>
-                <br>نشانی: {{ $address['address'] ?? '—' }}
-            </p>
-        @else
-            <p class="muted" style="margin:0;">نشانی ثبت‌شده‌ای وجود ندارد.</p>
-        @endif
-    </div>
-
-    @forelse ($order->subOrders as $subOrder)
-        <div style="border:1px solid #f3f4f6;border-radius:10px;padding:12px;margin-bottom:14px;">
-            <h2 style="font-size:.95rem;margin:0 0 6px;">
-                {{ $subOrder->seller_name_snapshot }}
-                <span class="tag approved">{{ $labels[$subOrder->status] ?? $subOrder->status }}</span>
-            </h2>
-            <p class="muted" style="margin:0 0 8px;">
-                زیرسفارش {{ $subOrder->sub_order_number }}
-                — مبلغ: {{ number_format((int) $subOrder->total_amount) }} تومان
-                @if ($subOrder->waybill_number)
-                    — شمارهٔ بارنامه: <strong dir="ltr">{{ $subOrder->waybill_number }}</strong>
-                @endif
-            </p>
-
-            <table>
-                <thead>
-                <tr><th>محصول</th><th>تنوع</th><th>SKU</th><th>تعداد</th><th>قیمت واحد</th><th>جمع</th></tr>
-                </thead>
-                <tbody>
-                @foreach ($subOrder->items as $item)
-                    <tr>
-                        <td>{{ $item->product_title_snapshot }}</td>
-                        <td>{{ $item->variant_title_snapshot ?: '—' }}</td>
-                        <td dir="ltr">{{ $item->sku_snapshot }}</td>
-                        <td>{{ $item->quantity }}</td>
-                        <td>{{ number_format((int) $item->resolved_unit_amount) }}</td>
-                        <td>{{ number_format((int) $item->line_total_amount) }}</td>
-                    </tr>
-                @endforeach
-                </tbody>
-            </table>
-
-            @if ($subOrder->status === 'shipped')
-                <form method="post" action="{{ route($routePrefix.'.sub-orders.deliver', [$order, $subOrder]) }}"
-                      style="margin-top:10px;"
-                      onsubmit="return confirm('تحویل این زیرسفارش را ثبت می‌کنید؟');">
-                    @csrf
-                    <button type="submit">ثبت تحویل</button>
-                </form>
-            @endif
+    <div class="space-y-5">
+        <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div class="space-y-1.5">
+                <div class="flex flex-wrap items-center gap-2.5">
+                    <h1 class="m-0 text-xl font-extrabold text-neutral-900 md:text-2xl">
+                        سفارش <span class="numeric-ltr">{{ $order->order_number }}</span>
+                    </h1>
+                    <x-ui.badge :status="$order->status" />
+                    <x-ui.badge :status="$order->payment_status" />
+                </div>
+                <p class="m-0 text-sm text-neutral-600">
+                    وضعیت هر تأمین‌کننده و شمارهٔ بارنامه را اینجا می‌بینید؛ پس از دریافت کالا، تحویل را ثبت کنید.
+                </p>
+            </div>
+            <x-ui.button :href="route($routePrefix.'.index')" variant="secondary" size="sm" icon="arrow-right">
+                بازگشت به سفارش‌ها
+            </x-ui.button>
         </div>
-    @empty
-        <p class="muted">زیرسفارشی برای این سفارش ثبت نشده است.</p>
-    @endforelse
 
-    <p class="muted"><a href="{{ route('account.orders.index') }}">بازگشت به سفارش‌ها</a></p>
-@endsection
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <x-ui.stat label="مبلغ کل سفارش" :value="\App\Shared\PersianFormat::money((int) $order->grand_total_amount)" icon="credit-card" tone="brand" />
+            <x-ui.stat label="امتیاز فعلی شما" :value="$pointsBalance" icon="award" tone="accent" />
+            <x-ui.stat
+                label="تخفیف فاکتور بعدی"
+                :value="$tierPercent > 0 ? \App\Shared\PersianFormat::percent($tierPercent) : 'ندارد'"
+                icon="badge-percent"
+                tone="success"
+            />
+        </div>
+
+        @if ($order->isAwaitingPayment() && $order->expires_at->isFuture())
+            <x-ui.alert tone="warning" title="در انتظار پرداخت">
+                <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <span>
+                        مهلت پرداخت تا ساعت
+                        <strong class="numeric-ltr">{{ $order->expires_at->copy()->timezone('Asia/Tehran')->format('H:i') }}</strong>
+                        (به وقت تهران)
+                    </span>
+                    <form method="post" action="{{ route('orders.pay', $order) }}" class="m-0">
+                        @csrf
+                        <x-ui.button type="submit" variant="primary" icon="credit-card">پرداخت سفارش</x-ui.button>
+                    </form>
+                </div>
+            </x-ui.alert>
+        @endif
+
+        <x-ui.card title="نشانی تحویل">
+            @if (is_array($address) && $address !== [])
+                <dl class="m-0 grid grid-cols-1 gap-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
+                    <div>
+                        <dt class="text-xs text-neutral-600">نام گیرنده</dt>
+                        <dd class="m-0 mt-0.5 font-semibold text-neutral-900">{{ $address['receiver_name'] ?? '—' }}</dd>
+                    </div>
+                    <div>
+                        <dt class="text-xs text-neutral-600">موبایل گیرنده</dt>
+                        <dd class="m-0 mt-0.5 font-semibold text-neutral-900"><span class="numeric-ltr">{{ $address['receiver_mobile'] ?? '—' }}</span></dd>
+                    </div>
+                    <div>
+                        <dt class="text-xs text-neutral-600">استان / شهر</dt>
+                        <dd class="m-0 mt-0.5 font-semibold text-neutral-900">{{ $address['province'] ?? '—' }} / {{ $address['city'] ?? '—' }}</dd>
+                    </div>
+                    <div>
+                        <dt class="text-xs text-neutral-600">کد پستی</dt>
+                        <dd class="m-0 mt-0.5 font-semibold text-neutral-900"><span class="numeric-ltr">{{ $address['postal_code'] ?? '—' }}</span></dd>
+                    </div>
+                    <div class="sm:col-span-2">
+                        <dt class="text-xs text-neutral-600">نشانی کامل</dt>
+                        <dd class="m-0 mt-0.5 font-medium text-neutral-900">{{ $address['address'] ?? '—' }}</dd>
+                    </div>
+                </dl>
+            @else
+                <p class="m-0 text-sm text-neutral-600">نشانی ثبت‌شده‌ای وجود ندارد.</p>
+            @endif
+        </x-ui.card>
+
+        @forelse ($order->subOrders as $subOrder)
+            <x-ui.card padding="none">
+                <div class="flex flex-wrap items-center justify-between gap-3 border-b border-neutral-200 px-4 py-3.5 md:px-6">
+                    <div class="min-w-0 space-y-1">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <h2 class="m-0 text-base font-bold text-neutral-900">{{ $subOrder->seller_name_snapshot }}</h2>
+                            <x-ui.badge :status="$subOrder->status" />
+                        </div>
+                        <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-neutral-600">
+                            <span>زیرسفارش: <span class="numeric-ltr font-semibold text-neutral-800">{{ $subOrder->sub_order_number }}</span></span>
+                            <span>مبلغ: <x-ui.price :amount="(int) $subOrder->total_amount" size="sm" /></span>
+                            @if ($subOrder->waybill_number)
+                                <span>شمارهٔ بارنامه: <strong class="numeric-ltr text-neutral-900">{{ $subOrder->waybill_number }}</strong></span>
+                            @endif
+                        </div>
+                    </div>
+
+                    @if ($subOrder->status === 'shipped')
+                        <form method="post" action="{{ route($routePrefix.'.sub-orders.deliver', [$order, $subOrder]) }}"
+                              class="m-0"
+                              onsubmit="return confirm('تحویل این زیرسفارش را ثبت می‌کنید؟');">
+                            @csrf
+                            <x-ui.button type="submit" variant="primary" size="sm" icon="check-circle">ثبت تحویل</x-ui.button>
+                        </form>
+                    @endif
+                </div>
+
+                <x-ui.table class="border-0 rounded-none" caption="اقلام زیرسفارش {{ $subOrder->sub_order_number }}">
+                    <thead>
+                    <tr>
+                        <th>محصول</th>
+                        <th>تنوع</th>
+                        <th>SKU</th>
+                        <th class="dk-num">تعداد</th>
+                        <th class="dk-num">قیمت واحد (تومان)</th>
+                        <th class="dk-num">جمع (تومان)</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    @foreach ($subOrder->items as $item)
+                        <tr>
+                            <td class="font-semibold text-neutral-900">{{ $item->product_title_snapshot }}</td>
+                            <td class="text-neutral-600">{{ $item->variant_title_snapshot ?: '—' }}</td>
+                            <td><span class="numeric-ltr text-xs">{{ $item->sku_snapshot }}</span></td>
+                            <td class="dk-num">{{ \App\Shared\PersianFormat::number((int) $item->quantity) }}</td>
+                            <td class="dk-num"><x-ui.price :amount="(int) $item->resolved_unit_amount" :unit="false" size="sm" /></td>
+                            <td class="dk-num"><x-ui.price :amount="(int) $item->line_total_amount" :unit="false" size="sm" /></td>
+                        </tr>
+                    @endforeach
+                    </tbody>
+                </x-ui.table>
+            </x-ui.card>
+        @empty
+            <x-ui.card>
+                <x-ui.empty-state icon="package" title="زیرسفارشی برای این سفارش ثبت نشده است" />
+            </x-ui.card>
+        @endforelse
+    </div>
+</x-layouts.panel>

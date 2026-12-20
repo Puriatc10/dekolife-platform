@@ -1,58 +1,64 @@
-@extends('catalog::layouts.panel')
+<x-layouts.panel title="کاربران" panel="admin">
+    <div class="space-y-5">
+        <div>
+            <h1 class="m-0 text-xl font-extrabold text-neutral-900 md:text-2xl">کاربران</h1>
+            <p class="m-0 mt-1 text-sm text-neutral-600">فعال‌سازی (تأیید) و غیرفعال‌سازی حساب‌ها؛ هر تصمیم در لاگ حسابرسی ثبت می‌شود.</p>
+        </div>
 
-@section('title', 'کاربران')
-
-@section('content')
-    <div class="card">
-        <h1>کاربران</h1>
-        <p class="muted" style="margin-top:-6px">فعال‌سازی (تأیید) و غیرفعال‌سازی حساب‌ها؛ هر تصمیم در لاگ حسابرسی ثبت می‌شود.</p>
-
-        <table>
+        <x-ui.table caption="فهرست کاربران سامانه">
             <thead>
-            <tr><th>#</th><th>نام</th><th>ایمیل</th><th>موبایل</th><th>نقش‌ها</th><th>وضعیت</th><th>عملیات</th></tr>
+            <tr>
+                <th>#</th>
+                <th>نام</th>
+                <th>ایمیل</th>
+                <th>موبایل</th>
+                <th>نقش‌ها</th>
+                <th>وضعیت</th>
+                <th>عملیات</th>
+            </tr>
             </thead>
             <tbody>
             @forelse ($users as $user)
                 <tr>
-                    <td>{{ $user->id }}</td>
-                    <td>{{ $user->name }}</td>
-                    <td dir="ltr">{{ $user->email ?? '—' }}</td>
-                    <td dir="ltr">{{ $user->mobile ?? '—' }}</td>
-                    <td>{{ $user->roles->pluck('code')->implode(', ') ?: '—' }}</td>
+                    <td class="tabular-nums">{{ \App\Shared\PersianFormat::number((int) $user->id) }}</td>
+                    <td class="font-semibold text-neutral-900">{{ $user->name }}</td>
+                    <td><span class="numeric-ltr text-xs">{{ $user->email ?? '—' }}</span></td>
+                    <td><span class="numeric-ltr text-xs">{{ $user->mobile ?? '—' }}</span></td>
                     <td>
-                        <span class="badge {{ $user->is_active ? '' : 'archived' }}">{{ $user->is_active ? 'فعال' : 'غیرفعال' }}</span>
+                        <div class="flex flex-wrap gap-1">
+                            @forelse ($user->roles as $role)
+                                <x-ui.badge tone="neutral" :label="\App\Shared\PersianFormat::roleLabel($role->code)" />
+                            @empty
+                                <span class="text-neutral-600">—</span>
+                            @endforelse
+                        </div>
                     </td>
+                    <td><x-ui.badge :status="$user->is_active ? 'active' : 'inactive'" /></td>
                     <td>
                         @if (! $user->is_active)
-                            <form class="inline-form" method="post" action="{{ route('admin.users.approve', $user) }}">
+                            <form class="m-0 inline-flex" method="post" action="{{ route('admin.users.approve', $user) }}">
                                 @csrf
-                                <button class="button" type="submit" style="padding:6px 10px;font-size:.78rem;">تأیید/فعال‌سازی</button>
+                                <x-ui.button type="submit" variant="primary" size="sm">تأیید/فعال‌سازی</x-ui.button>
                             </form>
                         @elseif ((int) $user->id !== (int) auth()->id())
-                            <form class="inline-form" method="post" action="{{ route('admin.users.deactivate', $user) }}"
+                            <form class="m-0 inline-flex" method="post" action="{{ route('admin.users.deactivate', $user) }}"
                                   onsubmit="return confirm('حساب این کاربر غیرفعال شود؟');">
                                 @csrf
-                                <button class="button danger" type="submit" style="padding:6px 10px;font-size:.78rem;">غیرفعال‌سازی</button>
+                                <x-ui.button type="submit" variant="danger" size="sm">غیرفعال‌سازی</x-ui.button>
                             </form>
                         @else
-                            <span class="muted">حساب شما</span>
+                            <span class="text-xs text-neutral-600">حساب شما</span>
                         @endif
                     </td>
                 </tr>
             @empty
-                <tr><td colspan="7" class="muted">کاربری ثبت نشده است.</td></tr>
+                <tr><td colspan="7" class="py-8 text-center text-neutral-600">کاربری ثبت نشده است.</td></tr>
             @endforelse
             </tbody>
-        </table>
+        </x-ui.table>
 
-        <div class="pagination">
-            @if (! $users->onFirstPage())
-                <a class="button ghost" href="{{ $users->previousPageUrl() }}">قبلی</a>
-            @endif
-            <span class="muted">صفحهٔ {{ $users->currentPage() }} از {{ $users->lastPage() }} — {{ $users->total() }} کاربر</span>
-            @if ($users->hasMorePages())
-                <a class="button ghost" href="{{ $users->nextPageUrl() }}">بعدی</a>
-            @endif
+        <div class="dk-card px-4 pb-4">
+            <x-ui.pagination :paginator="$users" item-label="کاربر" />
         </div>
     </div>
-@endsection
+</x-layouts.panel>

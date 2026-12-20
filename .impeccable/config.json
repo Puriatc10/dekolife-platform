@@ -1,0 +1,14 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "vazirmatn",
+        "createdAt": "2026-12-20T17:26:15.703Z",
+        "reason": "Brand font: Vazirmatn self-hosted for Persian RTL marketplace"
+      }
+    ]
+  }
+}
