@@ -1,15 +1,14 @@
 name: Preview (all panels)
 
-# Publishes a static snapshot of every panel after each change to main, so the state of the
-# product is browsable per phase instead of being described in a report. The snapshot is
-# rendered by the application itself (`php artisan preview:capture`), with seeded demo data
-# and the current code — no external hosting, no credentials, no real customer data.
+# Builds the GitHub Pages review portal after each change: every implemented panel is
+# rendered to static HTML by `php artisan preview:capture` with seeded demo data, and the
+# generated portal lists all panels, live paths and test accounts. The Pages artifact is
+# deployed on main; every run (including pull requests) also uploads the same site as the
+# `panels-preview` artifact so a reviewer can inspect it before merge.
 
 on:
   push:
     branches: [main]
-  # A pull request produces the same snapshot as an artifact, so a reviewer can look at the
-  # panels before the change reaches main; only main publishes to Pages.
   pull_request:
   workflow_dispatch:
 
@@ -29,10 +28,11 @@ env:
   NODE_IMAGE: node:22-alpine
   COMPOSER_IMAGE: composer:2
   MYSQL_IMAGE: mysql:8.4
+  NGINX_IMAGE: nginx:alpine
 
 jobs:
   capture:
-    name: Render panels
+    name: Build panel portal
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -42,7 +42,10 @@ jobs:
       - name: Build application image
         run: |
           for attempt in 1 2 3 4; do
-            if docker compose build app; then exit 0; fi
+            if docker compose build app; then
+              echo "image built on attempt ${attempt}"
+              exit 0
+            fi
             echo "build attempt ${attempt} failed; retrying"
             sleep $((attempt * 30))
           done
@@ -64,70 +67,168 @@ jobs:
       - name: Capture every panel
         run: |
           mkdir -p storage/app/preview
-          LABEL="$(grep -m1 '^### Cycle' docs/delivery/progress.md | sed 's/^### //' || echo 'latest')"
+          LABEL="$(grep '^### Cycle' docs/delivery/progress.md | grep -v 'Cycle N' | tail -1 | sed 's/^### //' || true)"
+          LABEL="${LABEL:-آخرین وضعیت}"
+          BASE_URL="${{ vars.DEMO_BASE_URL || 'http://localhost:8080' }}"
           echo "label: ${LABEL}"
+          echo "base url: ${BASE_URL}"
+          COMMIT="$(git rev-parse --short HEAD || echo unknown)"
+          COMMIT_DATE="$(git log -1 --format=%cI || true)"
+          echo "commit: ${COMMIT}"
           docker compose run --rm --no-deps \
+            -e LABEL="$LABEL" \
+            -e BASE_URL="$BASE_URL" \
+            -e COMMIT="$COMMIT" \
+            -e COMMIT_DATE="$COMMIT_DATE" \
             -v "$PWD/storage/app/preview:/var/www/html/storage/app/preview" \
-            app sh -c "cp .env.example .env \
+            app sh -c 'cp .env.example .env \
               && php artisan key:generate --force \
               && php artisan migrate:fresh --seed --force \
-              && php artisan preview:capture --out=/var/www/html/storage/app/preview --label='${LABEL}'"
+              && php artisan preview:capture --out=/var/www/html/storage/app/preview --label="$LABEL" --base-url="$BASE_URL" --commit="$COMMIT" --commit-date="$COMMIT_DATE"'
 
       - name: Container log on failure
         if: failure()
-        run: |
-          docker compose logs --tail=60 app || true
-          echo "=== captured gallery ==="
-          sed -n 's/.*<td class="\([a-z]*\)">\([0-9]*\)<\/td>.*/status: \1 \2/p' storage/app/preview/index.html || true
+        run: docker compose logs --tail=80 app || true
 
-      - name: Fail if any panel did not render
+      - name: Verify the review portal
         run: |
-          if grep -q 'class="bad"' storage/app/preview/index.html; then
-            echo "At least one panel returned a non-200 status:"; grep 'class="bad"' storage/app/preview/index.html; exit 1
-          fi
-          echo "all captured pages returned 200"
-          find storage/app/preview -name '*.html' | sort
+          python3 - <<'PY'
+          import json
+          import pathlib
+          import sys
+
+          out = pathlib.Path("storage/app/preview")
+          manifest_path = out / "manifest.json"
+          index_path = out / "index.html"
+          problems = []
+
+          if not manifest_path.exists():
+              print("manifest.json was not generated")
+              sys.exit(1)
+          if not index_path.exists():
+              print("index.html was not generated")
+              sys.exit(1)
+
+          manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+          panels = manifest.get("panels", [])
+          users = manifest.get("users", [])
+          pages = [page for panel in panels for page in panel["pages"]]
+
+          required_panels = {"guest", "consumer", "store", "supplier", "marketer", "admin"}
+          found_panels = {panel["key"] for panel in panels}
+          if not required_panels.issubset(found_panels):
+              problems.append(f"missing panels: {sorted(required_panels - found_panels)}")
+
+          if len(users) != 6:
+              problems.append(f"expected 6 test accounts, found {len(users)}")
+          for account in users:
+              for field in ("role_label", "email", "mobile", "panel", "panel_label"):
+                  if not account.get(field):
+                      problems.append(f"test account is missing {field}: {account}")
+
+          for page in pages:
+              if page.get("status") != 200:
+                  problems.append(f"{page.get('uri')}: HTTP {page.get('status')}")
+              target = out / page.get("file", "")
+              if not target.exists() or target.stat().st_size < 200:
+                  problems.append(f"{page.get('uri')}: snapshot missing or empty ({page.get('file')})")
+
+          index_html = index_path.read_text(encoding="utf-8")
+          if manifest.get("password", "") not in index_html:
+              problems.append("demo password is missing from the portal")
+          for account in users:
+              if account["email"] not in index_html:
+                  problems.append(f"account email missing from the portal: {account['email']}")
+          for needle in ("http://localhost/build", 'href="/build', "http://localhost/fonts"):
+              if needle in index_html:
+                  problems.append(f"portal still references an absolute local asset: {needle}")
+
+          for required_asset in (
+              "fonts/vazirmatn/vazirmatn-arabic.woff2",
+              "build/manifest.json",
+          ):
+              if not (out / required_asset).exists():
+                  problems.append(f"required asset missing: {required_asset}")
+
+          for snapshot in out.glob("*/*.html"):
+              html = snapshot.read_text(encoding="utf-8", errors="ignore")
+              if "http://localhost/build" in html or "http://localhost/fonts" in html:
+                  problems.append(f"{snapshot}: absolute local asset URL was not rewritten")
+
+          if problems:
+              print("\n".join(problems))
+              sys.exit(1)
+
+          print(
+              f"OK: {len(panels)} panels, {len(users)} test accounts, "
+              f"{len(pages)} screens captured, all HTTP 200"
+          )
+          PY
 
       - name: Summary
         run: |
-          {
-            echo "### پیش‌نمایش پنل‌ها"
-            echo ""
-            echo "| پنل | مسیر | کد |"
-            echo "| --- | --- | --- |"
-            grep -oE '<tr><td>[^<]+</td><td><code>[^<]+</code></td><td class="[a-z]+">[0-9]+</td>' storage/app/preview/index.html \
-              | sed -E 's|<tr><td>([^<]+)</td><td><code>([^<]+)</code></td><td class="[a-z]+">([0-9]+)</td>| | \1 | `\2` | \3 | |' || true
-            echo ""
-            if [ "${{ vars.PAGES_ENABLED }}" = "true" ]; then
-              echo "Published to GitHub Pages."
-            else
-              echo "GitHub Pages is not enabled for this repository, so the snapshot is attached as the \`github-pages\` artifact of this run (download and open \`index.html\`)."
-              echo "To publish it: Settings → Pages → Build and deployment → Source: **GitHub Actions**, then set the repository variable \`PAGES_ENABLED=true\`."
-            fi
-          } >> "$GITHUB_STEP_SUMMARY"
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json
+          import pathlib
 
-      # configure-pages fails hard when Pages is not enabled, which would turn every run
-      # red for a repository setting the code cannot change. It only runs once the owner
-      # has switched Pages on and set PAGES_ENABLED=true; the artifact is always uploaded,
-      # so the gallery is downloadable from the run page in the meantime.
-      - uses: actions/configure-pages@v5
+          out = pathlib.Path("storage/app/preview")
+          manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
+          pages = [page for panel in manifest["panels"] for page in panel["pages"]]
+
+          print("### پیشخوان بررسی پنل‌ها — دکولایف")
+          print("")
+          print(f"- **فاز:** {manifest.get('label', '')}")
+          print(f"- **کامیت:** `{manifest.get('commit', '')}`")
+          print(f"- **پوشش:** {len(manifest['panels'])} پنل / {len(manifest['users'])} حساب تستی / {len(pages)} صفحه (همه HTTP 200)")
+          print(f"- **نشانی نسخهٔ زنده (لینک‌ها):** `{manifest.get('base_url', '')}`")
+          print("")
+          print("#### حساب‌های تستی")
+          print("")
+          print("| نقش | ایمیل | موبایل | گذرواژه | پنل |")
+          print("| --- | --- | --- | --- | --- |")
+          for account in manifest["users"]:
+              print(
+                  f"| {account['role_label']} | `{account['email']}` | `{account['mobile']}` | "
+                  f"`{manifest.get('password', '')}` | `{account['panel']}` |"
+              )
+          print("")
+          print("#### صفحه‌های ثبت‌شده")
+          print("")
+          print("| پنل | صفحه | مسیر زنده | کد |")
+          print("| --- | --- | --- | --- |")
+          for panel in manifest["panels"]:
+              for page in panel["pages"]:
+                  print(f"| {panel['title']} | {page['label']} | `{page['uri']}` | {page['status']} |")
+          print("")
+          if "${{ github.event_name }}" == "pull_request":
+              print("این نسخه به‌عنوان آرتیفکت `panels-preview` همین اجرا قابل دانلود است؛ انتشار روی GitHub Pages فقط از `main` انجام می‌شود.")
+          else:
+              print("این نسخه پس از پایان کار روی GitHub Pages منتشر می‌شود.")
+          PY
+
+      - name: Upload the review portal artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: panels-preview
+          path: storage/app/preview
+          retention-days: 14
+
+      - name: Configure GitHub Pages
+        if: github.event_name != 'pull_request'
+        uses: actions/configure-pages@v5
         id: pages
-        if: vars.PAGES_ENABLED == 'true'
 
-      - uses: actions/upload-pages-artifact@v3
+      - name: Upload GitHub Pages artifact
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v3
         with:
           path: storage/app/preview
-          name: panels-preview
 
   deploy:
-    name: Publish
+    name: Publish to GitHub Pages
     needs: capture
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    # The snapshot is always produced and attached as an artifact. Publishing needs Pages
-    # to be enabled once by the repository owner (Settings → Pages → Source: GitHub Actions);
-    # until then this job fails softly instead of turning every main build red.
-    continue-on-error: true
-    if: github.event_name != 'pull_request' && vars.PAGES_ENABLED == 'true'
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

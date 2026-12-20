@@ -10,6 +10,21 @@ mission (see `docs/contract/scope-boundaries.md`).
 **Stack (contract-mandated):** Laravel 13 · PHP 8.4 · MySQL 8.4 · Blade + Livewire 4 +
 Tailwind CSS 4 (Vite), container-first, MySQL-in-CI.
 
+## Panel review portal (GitHub Pages)
+
+After every push to `main`, the `Preview (all panels)` workflow renders all implemented
+screens with the seeded demo data and publishes the review portal to GitHub Pages:
+
+- Portal: <https://puriatc10.github.io/dekolife-platform/>
+- Workflow: `.github/workflows/preview.yml` — pull requests upload the same portal as the
+  `panels-preview` artifact for review before merge.
+
+The portal lists every panel and screen with its live path, the six demo accounts
+(`*@dekolife.test`, password `Demo@1234`), OTP/2FA helper commands and a static snapshot of
+each screen. Repository setting required once: **Settings → Pages → Build and deployment →
+Source: GitHub Actions**. Local generation: `php artisan preview:capture --label="local"`
+(inside the app container, after `npm run build`).
+
 ## Status
 
 | Area | State |
