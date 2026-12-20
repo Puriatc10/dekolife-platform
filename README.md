@@ -19,9 +19,11 @@ screens with the seeded demo data and publishes the review portal to GitHub Page
 - Workflow: `.github/workflows/preview.yml` — pull requests upload the same portal as the
   `panels-preview` artifact for review before merge.
 
-The portal lists every panel and screen with its live path, the six demo accounts
+The portal lists every panel and screen with its route, the six demo accounts
 (`*@dekolife.test`, password `Demo@1234`), OTP/2FA helper commands and a static snapshot of
-each screen. Repository setting required once: **Settings → Pages → Build and deployment →
+each screen. Every panel and screen link opens the hosted GitHub Pages snapshot (including
+navigable links between snapshots such as login → registration), so review works without a
+local server. Repository setting required once: **Settings → Pages → Build and deployment →
 Source: GitHub Actions**. Local generation: `php artisan preview:capture --label="local"`
 (inside the app container, after `npm run build`).
 

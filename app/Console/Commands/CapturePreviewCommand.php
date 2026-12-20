@@ -6,6 +6,8 @@ namespace App\Console\Commands;
 
 use App\Models\User;
 use App\Modules\Admin\Http\Middleware\EnsureAdminTwoFactor;
+use App\Modules\Catalog\Domain\Models\Category;
+use App\Modules\Catalog\Domain\Models\Product;
 use App\Modules\Identity\Domain\RoleCode;
 use App\Shared\PersianFormat;
 use Illuminate\Console\Command;
@@ -241,9 +243,11 @@ final class CapturePreviewCommand extends Command
         config(['session.driver' => 'array']);
 
         $users = $this->resolveUsers();
+        $panelDefinitions = $this->withCatalogPages(self::PANELS);
+        $routeMap = $this->buildRouteMap($panelDefinitions);
         $panels = [];
 
-        foreach (self::PANELS as $panel) {
+        foreach ($panelDefinitions as $panel) {
             $user = $panel['account'] === '' ? null : User::query()->where('email', $panel['account'])->first();
 
             if ($panel['account'] !== '' && $user === null) {
@@ -268,7 +272,7 @@ final class CapturePreviewCommand extends Command
                     (bool) ($page['mustChange'] ?? false),
                 );
 
-                file_put_contents($out.'/'.$file, $this->makeSnapshotNavigable($html, $page['uri']));
+                file_put_contents($out.'/'.$file, $this->makeSnapshotNavigable($html, $page['uri'], $file, $routeMap));
 
                 $pages[] = [
                     'label' => $page['label'],
@@ -427,31 +431,229 @@ final class CapturePreviewCommand extends Command
     }
 
     /**
-     * Make a captured page work under a GitHub Pages project sub-path: rewrite root-absolute
-     * asset and route URLs to relative ones and inject a floating bar that links back to the
-     * portal and to the live route.
+     * @param  array<int, array{key: string, title: string, summary: string, account: string, active_role: string, panel_path: string, paths: array<int, array{label: string, uri: string, note: string, verified2fa?: bool, mustChange?: bool}>}>  $panels
+     * @return array<int, array{key: string, title: string, summary: string, account: string, active_role: string, panel_path: string, paths: array<int, array{label: string, uri: string, note: string, verified2fa?: bool, mustChange?: bool}>}>
      */
-    private function makeSnapshotNavigable(string $html, string $uri): string
+    private function withCatalogPages(array $panels): array
     {
+        foreach ($panels as $index => $panel) {
+            if ($panel['key'] !== 'guest') {
+                continue;
+            }
+
+            $existing = array_map(static fn (array $page): string => $page['uri'], $panel['paths']);
+
+            foreach (Category::query()->where('is_active', true)->orderBy('sort_order')->get() as $category) {
+                $uri = '/catalog/'.$category->slug;
+
+                if (in_array($uri, $existing, true)) {
+                    continue;
+                }
+
+                $panel['paths'][] = [
+                    'label' => 'دسته‌بندی '.$category->name_fa,
+                    'uri' => $uri,
+                    'note' => 'صفحهٔ دسته‌بندی '.$category->name_fa,
+                ];
+                $existing[] = $uri;
+            }
+
+            foreach (Product::query()->published()->orderBy('id')->get() as $product) {
+                $uri = '/products/'.$product->slug;
+
+                if (in_array($uri, $existing, true)) {
+                    continue;
+                }
+
+                $panel['paths'][] = [
+                    'label' => $product->name,
+                    'uri' => $uri,
+                    'note' => 'صفحهٔ کالا با قیمت سطح مصرف‌کننده',
+                ];
+                $existing[] = $uri;
+            }
+
+            $panels[$index] = $panel;
+        }
+
+        return $panels;
+    }
+
+    /**
+     * Map every captured route to its snapshot file so internal links inside a captured page
+     * can point at another captured page on GitHub Pages instead of the local demo server.
+     *
+     * @param  array<int, array{key: string, title: string, summary: string, account: string, active_role: string, panel_path: string, paths: array<int, array{label: string, uri: string, note: string, verified2fa?: bool, mustChange?: bool}>}>  $panels
+     * @return array{exact: array<string, string>, by_path: array<string, array<string, string>>}
+     */
+    private function buildRouteMap(array $panels): array
+    {
+        $exact = [];
+        $byPath = [];
+
+        foreach ($panels as $panel) {
+            foreach ($panel['paths'] as $page) {
+                $file = $panel['key'].'/'.$this->slugForUri($page['uri']).'.html';
+                $exact[$page['uri']] = $file;
+
+                $path = parse_url($page['uri'], PHP_URL_PATH);
+                $path = is_string($path) && $path !== '' ? $path : '/';
+                $byPath[$path][$panel['key']] = $file;
+            }
+        }
+
+        return ['exact' => $exact, 'by_path' => $byPath];
+    }
+
+    /**
+     * Make a captured page fully browsable on GitHub Pages: asset URLs become relative,
+     * internal links point at the matching captured snapshot (so registration, login and
+     * panel navigation actually work), and a floating bar links back to the portal.
+     *
+     * @param  array{exact: array<string, string>, by_path: array<string, array<string, string>>}  $routeMap
+     */
+    private function makeSnapshotNavigable(string $html, string $uri, string $file, array $routeMap): string
+    {
+        $currentPanel = explode('/', $file)[0] ?? 'guest';
+
+        $html = (string) preg_replace_callback(
+            '#\b(href|src|action|poster)=(["\'])(.*?)\2#i',
+            function (array $match) use ($file, $currentPanel, $routeMap): string {
+                $attr = strtolower($match[1]);
+                $quote = $match[2];
+                $raw = html_entity_decode($match[3], ENT_QUOTES | ENT_HTML5, 'UTF-8');
+                $rewritten = $this->rewriteSnapshotUrl($raw, $attr, $file, $currentPanel, $routeMap);
+
+                return $attr.'='.$quote.$this->h($rewritten).$quote;
+            },
+            $html,
+        );
+
+        // Inline backgrounds: url(/demo/...) and url(http://localhost/demo/...).
+        $html = (string) preg_replace_callback(
+            '#url\((["\']?)(?:https?://(?:localhost|127\.0\.0\.1)(?::\d+)?)?/(?!/)([^)"\']*)\1\)#i',
+            static fn (array $m): string => 'url('.$m[1].'../'.ltrim($m[2], '/').$m[1].')',
+            $html,
+        );
+
         $html = (string) preg_replace('#https?://(?:localhost|127\.0\.0\.1)(?::\d+)?/#i', '../', $html);
-        $html = (string) preg_replace('#\b(href|src|action|poster|srcset)="/(?!/)#i', '$1="../', $html);
-        $html = (string) preg_replace("#url\\((['\"]?)/(?!/)#i", 'url($1../', $html);
 
         $bar = sprintf(
             '<div id="dk-preview-nav" style="position:fixed;bottom:14px;left:14px;z-index:2147483647;display:flex;gap:8px;align-items:center;background:#0f332c;color:#fff;padding:7px 11px;border-radius:10px;font:12px Vazirmatn,Tahoma,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.22)">'
             .'<a href="../index.html" style="color:#fff;text-decoration:none;font-weight:600">← فهرست پنل‌ها</a>'
             .'<span style="opacity:.45">|</span>'
-            .'<a href="%s%s" target="_blank" rel="noopener" style="color:#d7eee7;text-decoration:none">نمایش زنده</a>'
+            .'<span style="color:#d7eee7">نسخهٔ استاتیک</span>'
             .'<code dir="ltr" style="color:#7fc4b1;font:11px ui-monospace,Consolas,monospace">%s</code>'
-            .'</div>',
-            $this->h($this->baseUrl),
-            $this->h($uri),
+            .'</div>'
+            .'<script>(function(){var toast;document.querySelectorAll("form").forEach(function(form){form.addEventListener("submit",function(event){event.preventDefault();if(!toast){toast=document.createElement("div");toast.id="dk-static-toast";toast.style.cssText="position:fixed;bottom:64px;left:14px;z-index:2147483647;background:#111827;color:#fff;padding:8px 14px;border-radius:8px;font:12px Vazirmatn,Tahoma,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.25)";toast.textContent="این نسخهٔ استاتیک است؛ فرم‌ها فقط در اجرای محلی کار می‌کنند.";document.body.appendChild(toast);}toast.style.display="block";clearTimeout(window.__dkStaticToast);window.__dkStaticToast=setTimeout(function(){toast.style.display="none";},2800);});});})();</script>',
             $this->h($uri),
         );
 
         $result = preg_replace('#</body>#i', $bar.'</body>', $html, 1, $count);
 
         return $count === 1 ? (string) $result : $html;
+    }
+
+    /**
+     * @param  array{exact: array<string, string>, by_path: array<string, array<string, string>>}  $routeMap
+     */
+    private function rewriteSnapshotUrl(string $value, string $attr, string $file, string $currentPanel, array $routeMap): string
+    {
+        $trimmed = trim($value);
+
+        if ($trimmed === ''
+            || str_starts_with($trimmed, '#')
+            || str_starts_with($trimmed, 'mailto:')
+            || str_starts_with($trimmed, 'tel:')
+            || str_starts_with($trimmed, 'javascript:')
+            || str_starts_with($trimmed, 'data:')) {
+            return $value;
+        }
+
+        if (preg_match('#^https?://(?:localhost|127\.0\.0\.1)(?::\d+)?(/.*)?$#i', $trimmed, $match) === 1) {
+            $pathAndQuery = $match[1] ?? '/';
+        } elseif (str_starts_with($trimmed, '//') || preg_match('#^https?://#i', $trimmed) === 1) {
+            return $value;
+        } elseif (str_starts_with($trimmed, '/')) {
+            $pathAndQuery = $trimmed;
+        } else {
+            return $value;
+        }
+
+        $fragment = '';
+
+        if (($hashPos = strpos($pathAndQuery, '#')) !== false) {
+            $fragment = substr($pathAndQuery, $hashPos);
+            $pathAndQuery = substr($pathAndQuery, 0, $hashPos);
+        }
+
+        $parts = parse_url($pathAndQuery);
+        $path = $parts['path'] ?? '/';
+        $query = $parts['query'] ?? '';
+
+        if ($path === '') {
+            $path = '/';
+        }
+
+        if ($path !== '/' && str_ends_with($path, '/')) {
+            $path = rtrim($path, '/');
+        }
+
+        if (in_array($attr, ['src', 'poster'], true) || $this->isAssetPath($path)) {
+            $relative = '../'.ltrim($path, '/');
+
+            if ($attr !== 'href' || $this->isAssetPath($path)) {
+                return $relative.($query !== '' ? '?'.$query : '').$fragment;
+            }
+        }
+
+        $normalized = $path.($query !== '' ? '?'.$query : '');
+        $target = $routeMap['exact'][$normalized] ?? null;
+
+        if ($target === null && isset($routeMap['by_path'][$path])) {
+            $candidates = $routeMap['by_path'][$path];
+            $target = $candidates[$currentPanel] ?? null;
+
+            if ($target === null) {
+                $first = array_key_first($candidates);
+                $target = $first !== null ? $candidates[$first] : null;
+            }
+        }
+
+        if ($target !== null) {
+            return $this->relativeSnapshotPath($file, $target).$fragment;
+        }
+
+        if ($attr === 'src' || $attr === 'poster') {
+            return $value;
+        }
+
+        // Unknown internal route (for example POST-only targets): fall back to the portal
+        // rather than producing a 404 inside the hosted static site.
+        return '../index.html'.$fragment;
+    }
+
+    private function isAssetPath(string $path): bool
+    {
+        foreach (['/build', '/fonts', '/demo', '/icons', '/favicon'] as $prefix) {
+            if ($path === ltrim($prefix, '/') || str_starts_with($path, rtrim($prefix, '/').'/')) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function relativeSnapshotPath(string $fromFile, string $toFile): string
+    {
+        $fromDir = dirname($fromFile);
+        $toDir = dirname($toFile);
+
+        if ($fromDir === $toDir) {
+            return basename($toFile);
+        }
+
+        return str_repeat('../', substr_count($fromDir, '/') + 1).$toFile;
     }
 
     private function publishAssets(string $out): void
@@ -520,9 +722,29 @@ final class CapturePreviewCommand extends Command
         }
 
         $capturedAt = PersianFormat::date(now(), true);
+        $rootFiles = [];
+
+        foreach ($panels as $panel) {
+            $root = $panel['pages'][0]['file'] ?? null;
+
+            foreach ($panel['pages'] as $page) {
+                if ($page['uri'] === $panel['panel_path']) {
+                    $root = $page['file'];
+                    break;
+                }
+            }
+
+            if ($root !== null) {
+                $rootFiles[$panel['key']] = $root;
+            }
+        }
+
         $usersRows = '';
 
         foreach ($users as $user) {
+            $snapshotPanel = $user['key'] === 'supplier2' ? 'supplier' : $user['key'];
+            $snapshotFile = $rootFiles[$snapshotPanel] ?? 'guest/home.html';
+
             $usersRows .= sprintf(
                 '<tr data-user="%s">'
                 .'<td><span class="role role-%s">%s</span><div class="tiny muted">%s</div></td>'
@@ -530,8 +752,8 @@ final class CapturePreviewCommand extends Command
                 .'<td><span class="inline-copy"><code dir="ltr">%s</code><button type="button" class="copy-mini" data-copy="%s" aria-label="کپی ایمیل">کپی</button></span></td>'
                 .'<td><code dir="ltr">%s</code></td>'
                 .'<td><span class="inline-copy"><code dir="ltr">%s</code><button type="button" class="copy-mini" data-copy="%s" aria-label="کپی گذرواژه">کپی</button></span></td>'
-                .'<td><a class="path-link" href="%s%s" target="_blank" rel="noopener" dir="ltr">%s</a><div class="tiny muted">%s</div></td>'
-                .'<td><a class="btn btn-sm" href="%s%s" target="_blank" rel="noopener">باز کردن</a></td>'
+                .'<td><span class="inline-copy"><code dir="ltr">%s</code><button type="button" class="copy-mini" data-copy="%s" aria-label="کپی مسیر پنل">کپی</button></span><div class="tiny muted">%s</div></td>'
+                .'<td><a class="btn btn-sm" href="%s">مشاهده پنل</a></td>'
                 .'</tr>',
                 $this->h($user['key']),
                 $this->h($user['key']),
@@ -543,12 +765,10 @@ final class CapturePreviewCommand extends Command
                 $this->h($user['mobile']),
                 $this->h($password),
                 $this->h($password),
-                $this->h($baseUrl),
                 $this->h($user['panel']),
                 $this->h($user['panel']),
                 $this->h($user['note']),
-                $this->h($baseUrl),
-                $this->h($user['panel']),
+                $this->h($snapshotFile),
             );
         }
 
@@ -573,6 +793,7 @@ final class CapturePreviewCommand extends Command
                     $this->h($password),
                 );
 
+            $rootFile = $rootFiles[$panel['key']] ?? ($panel['pages'][0]['file'] ?? 'index.html');
             $rows = '';
 
             foreach ($panel['pages'] as $page) {
@@ -580,15 +801,15 @@ final class CapturePreviewCommand extends Command
 
                 $rows .= sprintf(
                     '<tr>'
-                    .'<td class="strong">%s</td>'
-                    .'<td><span class="inline-copy"><a class="path-link" href="%s%s" target="_blank" rel="noopener" dir="ltr"><code>%s</code></a><button type="button" class="copy-mini" data-copy="%s" aria-label="کپی مسیر">کپی</button></span></td>'
+                    .'<td class="strong"><a class="snapshot-link" href="%s">%s</a></td>'
+                    .'<td><span class="inline-copy"><a class="path-link" href="%s" dir="ltr"><code>%s</code></a><button type="button" class="copy-mini" data-copy="%s" aria-label="کپی مسیر">کپی</button></span></td>'
                     .'<td class="muted">%s</td>'
-                    .'<td><a class="snapshot-link" href="%s" target="_blank" rel="noopener">باز کردن پیش‌نمایش</a></td>'
+                    .'<td><a class="snapshot-link" href="%s">باز کردن در گیت‌هاب پیج</a></td>'
                     .'<td><span class="status %s">%s</span></td>'
                     .'</tr>',
+                    $this->h($page['file']),
                     $this->h($page['label']),
-                    $this->h($baseUrl),
-                    $this->h($page['uri']),
+                    $this->h($page['file']),
                     $this->h($page['uri']),
                     $this->h($page['uri']),
                     $this->h($page['note']),
@@ -602,16 +823,15 @@ final class CapturePreviewCommand extends Command
                 '<article class="panel-card card" id="panel-%s" data-panel>'
                 .'<header class="panel-head">'
                 .'<div class="panel-title"><h3>%s</h3><p>%s</p><div class="account-row">%s</div></div>'
-                .'<a class="btn btn-ghost btn-sm" href="%s%s" target="_blank" rel="noopener">باز کردن پنل زنده ↗</a>'
+                .'<a class="btn btn-sm" href="%s">مشاهده پنل در گیت‌هاب پیج</a>'
                 .'</header>'
-                .'<div class="table-wrap"><table><thead><tr><th>صفحه</th><th>آدرس در نسخهٔ زنده</th><th>توضیح</th><th>پیش‌نمایش استاتیک</th><th>کد</th></tr></thead><tbody>%s</tbody></table></div>'
+                .'<div class="table-wrap"><table><thead><tr><th>صفحه</th><th>مسیر واقعی (نسخهٔ محلی)</th><th>توضیح</th><th>مشاهده در گیت‌هاب پیج</th><th>کد</th></tr></thead><tbody>%s</tbody></table></div>'
                 .'</article>',
                 $this->h($panel['key']),
                 $this->h($panel['title']),
                 $this->h($panel['summary']),
                 $accountHtml,
-                $this->h($baseUrl),
-                $this->h($panel['panel_path']),
+                $this->h($rootFile),
                 $rows,
             );
         }
@@ -721,11 +941,12 @@ main { padding:26px 20px 60px; }
 .card { background:var(--n0); border:1px solid var(--n200); border-radius:var(--radius-lg); box-shadow:var(--shadow-1); }
 .intro { display:grid; grid-template-columns:minmax(0,1.55fr) minmax(240px,1fr); gap:24px; padding:24px; margin-bottom:24px; border-top:4px solid var(--brand-600); }
 .eyebrow { margin:0 0 4px; font-size:12px; font-weight:700; color:var(--brand-600); letter-spacing:.02em; }
-h1 { margin:0 0 8px; font-size:clamp(22px,3vw,30px); line-height:1.45; color:var(--n900); font-weight:800; }
+h1 { margin:0 0 8px; font-size:clamp(22px,3vw,30px); line-height:1.45; color:var(--n900); font-weight:800; text-wrap:balance; }
 h2 { margin:0; font-size:19px; color:var(--n900); font-weight:800; }
 h3 { margin:0 0 4px; font-size:16px; color:var(--n900); font-weight:800; }
 .intro p { margin:0 0 12px; color:var(--n600); max-width:68ch; }
 .live-row { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:14px 0 10px; font-size:13px; }
+.quick-links { display:flex; flex-wrap:wrap; gap:8px; margin:0 0 10px; }
 .live-url { direction:ltr; font-family:var(--font-mono); font-size:12px; background:var(--brand-50); border:1px solid var(--brand-200); color:var(--brand-800); border-radius:8px; padding:5px 10px; }
 .hint { font-size:12px; color:var(--n500); margin:6px 0 0 !important; }
 .hint code { font-size:11px; }
@@ -836,20 +1057,25 @@ tbody tr:hover { background:var(--n25); }
     <section class="intro card">
         <div>
             <p class="eyebrow">راهنمای بررسی محصول</p>
-            <h1>هر پنل، یک نشانی زنده و یک حساب تستی آماده</h1>
+            <h1>هر پنل، یک حساب تستی و نمایش کامل روی گیت‌هاب پیج</h1>
             <p>
-                این صفحه فهرست کامل پنل‌های پیاده‌سازی‌شدهٔ دکولایف است: نشانی محلی هر صفحه، حساب تستی مربوط،
-                و پیش‌نمایش استاتیک همان صفحه که با دادهٔ دمو و کد همین کامیت رندر شده است. برای بررسی تعاملی،
-                استک محلی را بالا بیاورید و نشانی‌های زیر را باز کنید.
+                این صفحه فهرست کامل پنل‌های پیاده‌سازی‌شدهٔ دکولایف است. همهٔ لینک‌ها شما را به نسخهٔ استاتیک همان
+                صفحه در همین GitHub Pages می‌برند؛ صفحات با دادهٔ دمو و کد همین کامیت رندر شده‌اند و بین خودشان
+                قابل پیمایش‌اند. فرم‌ها و ثبت‌نام واقعی فقط در اجرای محلی فعال‌اند.
             </p>
             <div class="live-row">
-                <span class="strong">نشانی نسخهٔ زنده:</span>
-                <a class="live-url" href="{{baseUrl}}" target="_blank" rel="noopener">{{baseUrl}}</a>
+                <span class="strong">نشانی اجرای محلی (اختیاری):</span>
+                <span class="live-url" dir="ltr">{{baseUrl}}</span>
                 <button type="button" class="copy-btn" data-copy="{{baseUrl}}">کپی نشانی</button>
-                <a class="btn btn-sm" href="{{repoUrl}}" target="_blank" rel="noopener">مخزن گیت‌هاب</a>
+            </div>
+            <div class="quick-links">
+                <a class="btn btn-sm" href="guest/register.html">ثبت‌نام</a>
+                <a class="btn btn-sm btn-ghost" href="guest/login.html">ورود</a>
+                <a class="btn btn-sm btn-ghost" href="guest/home.html">فروشگاه</a>
+                <a class="btn btn-sm btn-ghost" href="{{repoUrl}}" target="_blank" rel="noopener">مخزن گیت‌هاب</a>
             </div>
             <p class="hint">
-                اجرای محلی: <code dir="ltr">{{devUpCommand}}</code> — میل‌پیتر (ایمیل): <code dir="ltr">http://localhost:8025</code>
+                برای اجرای نسخهٔ تعاملی روی سیستم خود: <code dir="ltr">{{devUpCommand}}</code> — میل‌پیتر: <code dir="ltr">http://localhost:8025</code>
             </p>
         </div>
         <div class="stats" aria-label="خلاصهٔ پوشش">
@@ -899,7 +1125,7 @@ tbody tr:hover { background:var(--n25); }
             </div>
             <div class="note-card card">
                 <h3>لینک بازاریاب و QR</h3>
-                <p>کد معرف دمو <code dir="ltr">DEKODEMO</code> است. لندینگ عمومی: <a href="{{baseUrl}}{{referral}}" target="_blank" rel="noopener" dir="ltr"><code>{{referral}}</code></a> و QR در صفحهٔ «لینک و QR معرفی» پنل بازاریاب.</p>
+                <p>کد معرف دمو <code dir="ltr">DEKODEMO</code> است. <a href="guest/r-dekodemo.html">مشاهدهٔ صفحهٔ ثبت‌نام با لینک معرف</a> — مسیر محلی: <code dir="ltr">{{referral}}</code> و QR در صفحهٔ «لینک و QR معرفی» پنل بازاریاب.</p>
                 <p>پرداخت آزمایشی فقط در محیط <span dir="ltr">local</span> با درگاه <span dir="ltr">fake</span> فعال است.</p>
             </div>
         </div>
@@ -909,7 +1135,7 @@ tbody tr:hover { background:var(--n25); }
         <div class="section-head">
             <div>
                 <h2>فهرست پنل‌ها و صفحه‌ها</h2>
-                <p>ستون «آدرس در نسخهٔ زنده» مسیر واقعی همان صفحه در استک محلی است؛ ستون «پیش‌نمایش استاتیک» نسخهٔ رندرشدهٔ همان صفحه را باز می‌کند.</p>
+                <p>ستون «مسیر واقعی» نشانی همان صفحه در استک محلی است؛ روی هر صفحه یا دکمهٔ پنل کلیک کنید تا نسخهٔ استاتیک آن در همین گیت‌هاب پیج باز شود.</p>
             </div>
             <div class="filters">
                 <label class="filter-box">

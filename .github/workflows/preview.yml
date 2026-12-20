@@ -95,6 +95,7 @@ jobs:
           python3 - <<'PY'
           import json
           import pathlib
+          import re
           import sys
 
           out = pathlib.Path("storage/app/preview")
@@ -142,6 +143,8 @@ jobs:
           for needle in ("http://localhost/build", 'href="/build', "http://localhost/fonts"):
               if needle in index_html:
                   problems.append(f"portal still references an absolute local asset: {needle}")
+          if 'href="http://localhost' in index_html or "href='http://localhost" in index_html:
+              problems.append("portal still links panel actions to localhost")
 
           for required_asset in (
               "fonts/vazirmatn/vazirmatn-arabic.woff2",
@@ -150,10 +153,21 @@ jobs:
               if not (out / required_asset).exists():
                   problems.append(f"required asset missing: {required_asset}")
 
+          login_snapshot = out / "guest" / "login.html"
+          if login_snapshot.exists():
+              login_html = login_snapshot.read_text(encoding="utf-8", errors="ignore")
+              if 'href="register.html"' not in login_html and 'href="../guest/register.html"' not in login_html:
+                  problems.append("login snapshot has no navigable link to the registration page")
+
           for snapshot in out.glob("*/*.html"):
               html = snapshot.read_text(encoding="utf-8", errors="ignore")
               if "http://localhost/build" in html or "http://localhost/fonts" in html:
                   problems.append(f"{snapshot}: absolute local asset URL was not rewritten")
+              if 'href="http://localhost' in html or "href='http://localhost" in html:
+                  problems.append(f"{snapshot}: still links to localhost")
+              for link in re.findall(r'href="([^"#?]+\.html)(?:[?#][^"]*)?"', html):
+                  if link.startswith("http") or not (snapshot.parent / link).resolve().exists():
+                      problems.append(f"{snapshot}: broken internal snapshot link {link}")
 
           if problems:
               print("\n".join(problems))
@@ -180,7 +194,7 @@ jobs:
           print(f"- **فاز:** {manifest.get('label', '')}")
           print(f"- **کامیت:** `{manifest.get('commit', '')}`")
           print(f"- **پوشش:** {len(manifest['panels'])} پنل / {len(manifest['users'])} حساب تستی / {len(pages)} صفحه (همه HTTP 200)")
-          print(f"- **نشانی نسخهٔ زنده (لینک‌ها):** `{manifest.get('base_url', '')}`")
+          print(f"- **نشانی نسخهٔ محلی:** `{manifest.get('base_url', '')}` (لینک‌های پرتال به نسخهٔ استاتیک GitHub Pages اشاره می‌کنند)")
           print("")
           print("#### حساب‌های تستی")
           print("")
