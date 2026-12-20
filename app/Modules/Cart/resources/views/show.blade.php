@@ -79,6 +79,35 @@
             @csrf
             <input type="hidden" name="quote_hash" value="{{ $quote['quote_hash'] }}">
             <input type="hidden" name="idempotency_key" value="{{ $idempotencyKey }}">
+
+            <h2>نشانی تحویل</h2>
+            <div class="row">
+                <div>
+                    <label for="receiver_name">نام گیرنده</label>
+                    <input id="receiver_name" name="receiver_name" value="{{ old('receiver_name') }}" maxlength="160" required>
+                </div>
+                <div>
+                    <label for="receiver_mobile">شماره موبایل گیرنده</label>
+                    <input id="receiver_mobile" name="receiver_mobile" inputmode="numeric" value="{{ old('receiver_mobile') }}" maxlength="32" required>
+                </div>
+            </div>
+            <div class="row">
+                <div>
+                    <label for="province">استان</label>
+                    <input id="province" name="province" value="{{ old('province') }}" maxlength="120" required>
+                </div>
+                <div>
+                    <label for="city">شهر</label>
+                    <input id="city" name="city" value="{{ old('city') }}" maxlength="120" required>
+                </div>
+                <div>
+                    <label for="postal_code">کد پستی</label>
+                    <input id="postal_code" name="postal_code" inputmode="numeric" value="{{ old('postal_code') }}" maxlength="20" required>
+                </div>
+            </div>
+            <label for="address">نشانی (خیابان، پلاک، واحد)</label>
+            <input id="address" name="address" value="{{ old('address') }}" maxlength="1000" required>
+
             <button type="submit">ثبت سفارش و رفتن به پرداخت</button>
         </form>
 

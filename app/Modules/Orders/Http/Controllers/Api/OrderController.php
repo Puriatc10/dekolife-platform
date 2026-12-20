@@ -24,16 +24,17 @@ final class OrderController
     /** POST /api/v1/checkout */
     public function place(Request $request): JsonResponse
     {
-        $data = $request->validate([
+        $data = $request->validate(array_merge([
             'idempotency_key' => ['required', 'string', 'max:128'],
             'quote_hash' => ['required', 'string', 'size:64'],
-        ]);
+        ], CheckoutService::deliveryRules()), CheckoutService::deliveryMessages());
 
         $order = $this->checkout->place(
             $this->user($request),
             (string) $data['idempotency_key'],
             (string) $data['quote_hash'],
             $request->all(),
+            CheckoutService::deliverySnapshot($data),
         );
 
         return response()->json(['data' => $this->present($order)], 201);
@@ -88,6 +89,7 @@ final class OrderController
             'loyalty_discount_amount' => $order->loyalty_discount_amount,
             'shipping_total_amount' => $order->shipping_total_amount,
             'grand_total_amount' => $order->grand_total_amount,
+            'delivery_address' => $order->address_snapshot_json,
             'placed_at' => $order->placed_at?->toIso8601String(),
             'expires_at' => $order->expires_at?->toIso8601String(),
         ];

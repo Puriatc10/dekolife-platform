@@ -63,10 +63,29 @@ function commerceAddToCart(User $buyer, Product $product, int $quantity): array
     return commerceCart()->add($buyer, (int) $product->getKey(), null, $quantity);
 }
 
-/** Place an order against the quote hash the cart returned. */
-function commercePlace(User $buyer, array $quote, string $idempotencyKey = 'key-1'): Order
+/** The delivery payload the web/API checkout form submits. */
+function commerceDeliveryAddress(): array
 {
-    return commerceCheckout()->place($buyer, $idempotencyKey, (string) $quote['quote_hash']);
+    return [
+        'receiver_name' => 'خریدار نمونه',
+        'receiver_mobile' => '09121310002',
+        'province' => 'تهران',
+        'city' => 'تهران',
+        'address' => 'خیابان نمونه، پلاک ۱، واحد ۲',
+        'postal_code' => '1234567890',
+    ];
+}
+
+/** Place an order against the quote hash the cart returned. */
+function commercePlace(User $buyer, array $quote, string $idempotencyKey = 'key-1', ?array $deliveryAddress = null): Order
+{
+    return commerceCheckout()->place(
+        $buyer,
+        $idempotencyKey,
+        (string) $quote['quote_hash'],
+        [],
+        $deliveryAddress ?? commerceDeliveryAddress(),
+    );
 }
 
 function commerceRestock(Product $product, int $units): void

@@ -43,6 +43,7 @@ use Illuminate\Support\Carbon;
  * @property int $paid_amount
  * @property int $refunded_amount
  * @property int $wallet_applied_amount
+ * @property array<string, string>|null $address_snapshot_json
  * @property Carbon $placed_at
  * @property Carbon $expires_at
  * @property Carbon|null $cancelled_at
@@ -98,8 +99,8 @@ final class Order extends Model
         'lock_version', 'currency', 'items_subtotal_amount', 'promotion_discount_amount',
         'coupon_discount_amount', 'loyalty_discount_amount', 'shipping_total_amount',
         'tax_total_amount', 'grand_total_amount', 'paid_amount', 'refunded_amount',
-        'wallet_applied_amount', 'deposit_amount', 'balance_due_amount', 'placed_at',
-        'expires_at', 'paid_at', 'completed_at', 'cancelled_at',
+        'wallet_applied_amount', 'deposit_amount', 'balance_due_amount', 'address_snapshot_json',
+        'placed_at', 'expires_at', 'paid_at', 'completed_at', 'cancelled_at',
     ];
 
     protected function casts(): array
@@ -118,6 +119,7 @@ final class Order extends Model
             'wallet_applied_amount' => 'integer',
             'deposit_amount' => 'integer',
             'balance_due_amount' => 'integer',
+            'address_snapshot_json' => 'array',
             'placed_at' => 'datetime',
             'expires_at' => 'datetime',
             'paid_at' => 'datetime',

@@ -52,6 +52,52 @@ final class CheckoutService
         'grand_total', 'grand_total_amount',
     ];
 
+    /** @var array<int, string> Delivery address fields collected on checkout and snapshotted on the order. */
+    public const DELIVERY_FIELDS = [
+        'receiver_name', 'receiver_mobile', 'province', 'city', 'address', 'postal_code',
+    ];
+
+    /** @return array<string, array<int, string>> */
+    public static function deliveryRules(): array
+    {
+        return [
+            'receiver_name' => ['required', 'string', 'max:160'],
+            'receiver_mobile' => ['required', 'string', 'max:32'],
+            'province' => ['required', 'string', 'max:120'],
+            'city' => ['required', 'string', 'max:120'],
+            'address' => ['required', 'string', 'max:1000'],
+            'postal_code' => ['required', 'string', 'max:20'],
+        ];
+    }
+
+    /** @return array<string, string> */
+    public static function deliveryMessages(): array
+    {
+        return [
+            'receiver_name.required' => 'نام گیرنده را وارد کنید.',
+            'receiver_mobile.required' => 'شماره موبایل گیرنده را وارد کنید.',
+            'province.required' => 'استان را وارد کنید.',
+            'city.required' => 'شهر را وارد کنید.',
+            'address.required' => 'نشانی تحویل را وارد کنید.',
+            'postal_code.required' => 'کد پستی را وارد کنید.',
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, string>
+     */
+    public static function deliverySnapshot(array $data): array
+    {
+        $snapshot = [];
+
+        foreach (self::DELIVERY_FIELDS as $field) {
+            $snapshot[$field] = trim((string) ($data[$field] ?? ''));
+        }
+
+        return $snapshot;
+    }
+
     public function __construct(
         private readonly CartQuote $quote,
         private readonly ReservationService $reservations,
@@ -61,10 +107,21 @@ final class CheckoutService
 
     /**
      * @param  array<string, mixed>  $payload  the raw request body, inspected only for tampering
+     * @param  array<string, mixed>|null  $deliveryAddress  write-once snapshot stored on the order
      */
-    public function place(User $buyer, string $idempotencyKey, string $acknowledgedQuoteHash, array $payload = []): Order
+    public function place(User $buyer, string $idempotencyKey, string $acknowledgedQuoteHash, array $payload = [], ?array $deliveryAddress = null): Order
     {
         $this->assertNoClientAmounts($payload);
+
+        if ($deliveryAddress === null) {
+            $candidate = array_intersect_key($payload, array_flip(self::DELIVERY_FIELDS));
+
+            if (count($candidate) === count(self::DELIVERY_FIELDS)) {
+                $deliveryAddress = self::deliverySnapshot($candidate);
+            }
+        }
+
+        $deliveryAddress = $deliveryAddress === null ? null : self::deliverySnapshot($deliveryAddress);
 
         $level = $this->quote->levelFor($buyer);
 
@@ -81,7 +138,7 @@ final class CheckoutService
         }
 
         try {
-            return $this->commands->run(function () use ($buyer, $idempotencyKey, $acknowledgedQuoteHash, $level): Order {
+            return $this->commands->run(function () use ($buyer, $idempotencyKey, $acknowledgedQuoteHash, $level, $deliveryAddress): Order {
                 // The lock ladder starts at the cart row (ADR-0013 §2 step 1), so the replay
                 // check comes after it — taking an `ord_orders` gap lock first would invert
                 // against a concurrent insert and deadlock two clicks of the same buyer.
@@ -145,6 +202,7 @@ final class CheckoutService
                     'shipping_total_amount' => $quote['shipping_amount'],
                     'tax_total_amount' => 0,
                     'grand_total_amount' => $quote['total_amount'],
+                    'address_snapshot_json' => $deliveryAddress,
                     'placed_at' => $now,
                     'expires_at' => $expiresAt,
                 ]);
