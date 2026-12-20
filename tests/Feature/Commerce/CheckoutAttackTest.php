@@ -200,10 +200,10 @@ it('rejects negative, zero and fractional quantities at the edge and a huge cart
         'quantity' => 2_000_000_000,
     ])->assertStatus(201)->json('data');
 
-    $this->postJson('/api/v1/checkout', [
+    $this->postJson('/api/v1/checkout', array_merge([
         'idempotency_key' => 'huge-1',
         'quote_hash' => $big['quote_hash'],
-    ])->assertStatus(409)->assertJsonPath('error.code', 'stock_changed');
+    ], commerceDeliveryAddress()))->assertStatus(409)->assertJsonPath('error.code', 'stock_changed');
 
     expect(Order::query()->count())->toBe(0);
 });

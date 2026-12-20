@@ -46,9 +46,16 @@
             نام: <strong>{{ $buyer?->name ?? '—' }}</strong>
             — موبایل: <strong dir="ltr">{{ $buyer?->mobile ?? '—' }}</strong>
         </p>
-        @php($address = $order?->getAttribute('address_snapshot_json'))
-        @if ($address)
-            <p class="muted">نشانی: {{ is_string($address) ? $address : json_encode($address, JSON_UNESCAPED_UNICODE) }}</p>
+        @php($address = $order?->address_snapshot_json)
+        @if (is_array($address) && $address !== [])
+            <p class="muted" style="line-height:2;">
+                گیرنده: <strong>{{ $address['receiver_name'] ?? '—' }}</strong>
+                — موبایل: <strong dir="ltr">{{ $address['receiver_mobile'] ?? '—' }}</strong>
+                — استان: {{ $address['province'] ?? '—' }}
+                — شهر: {{ $address['city'] ?? '—' }}
+                — کد پستی: <span dir="ltr">{{ $address['postal_code'] ?? '—' }}</span>
+                <br>نشانی: {{ $address['address'] ?? '—' }}
+            </p>
         @else
             <p class="muted">نشانی ثبت‌شده‌ای وجود ندارد.</p>
         @endif

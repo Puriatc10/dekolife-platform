@@ -142,6 +142,7 @@ final class FulfilmentController
             'order_id' => (int) $sub->order_id,
             'seller_name' => $sub->seller_name_snapshot,
             'status' => $sub->status,
+            'delivery_address' => $sub->order?->address_snapshot_json,
             'waybill_number' => $sub->waybill_number,
             'confirmed_at' => $sub->confirmed_at?->toIso8601String(),
             'shipped_at' => $sub->shipped_at?->toIso8601String(),

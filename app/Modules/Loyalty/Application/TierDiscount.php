@@ -12,7 +12,7 @@ namespace App\Modules\Loyalty\Application;
 final class TierDiscount
 {
     /**
-     * @return array{min_points: int, max_points: int, basis_points: int}|null
+     * @return array{min_points: int, max_points: int|null, basis_points: int}|null
      */
     public function bandFor(int $points): ?array
     {
@@ -28,10 +28,10 @@ final class TierDiscount
             }
 
             $min = (int) ($band['min_points'] ?? 0);
-            $max = (int) ($band['max_points'] ?? 0);
+            $max = isset($band['max_points']) ? (int) $band['max_points'] : null;
             $basisPoints = (int) ($band['basis_points'] ?? 0);
 
-            if ($points >= $min && $points <= $max) {
+            if ($points >= $min && ($max === null || $points <= $max)) {
                 return ['min_points' => $min, 'max_points' => $max, 'basis_points' => $basisPoints];
             }
         }

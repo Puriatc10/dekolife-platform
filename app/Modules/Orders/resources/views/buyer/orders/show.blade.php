@@ -34,6 +34,24 @@
         'cancelled' => 'لغوشده', 'expired' => 'منقضی‌شده',
     ])
 
+    @php($address = $order->address_snapshot_json)
+
+    <div style="border:1px solid #f3f4f6;border-radius:10px;padding:12px;margin-bottom:14px;">
+        <h2 style="font-size:.95rem;margin:0 0 6px;">نشانی تحویل</h2>
+        @if (is_array($address) && $address !== [])
+            <p class="muted" style="margin:0;line-height:2;">
+                نام گیرنده: <strong>{{ $address['receiver_name'] ?? '—' }}</strong>
+                — موبایل: <strong dir="ltr">{{ $address['receiver_mobile'] ?? '—' }}</strong>
+                — استان: {{ $address['province'] ?? '—' }}
+                — شهر: {{ $address['city'] ?? '—' }}
+                — کد پستی: <span dir="ltr">{{ $address['postal_code'] ?? '—' }}</span>
+                <br>نشانی: {{ $address['address'] ?? '—' }}
+            </p>
+        @else
+            <p class="muted" style="margin:0;">نشانی ثبت‌شده‌ای وجود ندارد.</p>
+        @endif
+    </div>
+
     @forelse ($order->subOrders as $subOrder)
         <div style="border:1px solid #f3f4f6;border-radius:10px;padding:12px;margin-bottom:14px;">
             <h2 style="font-size:.95rem;margin:0 0 6px;">

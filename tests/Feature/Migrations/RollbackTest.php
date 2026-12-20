@@ -21,7 +21,13 @@ afterEach(function (): void {
 
 it('rolls back and re-applies every migration', function (): void {
     expect(Schema::hasColumn('users', 'referral_code'))->toBeTrue()
-        ->and(Schema::hasColumn('mer_merchant_profiles', 'marketer_id'))->toBeTrue();
+        ->and(Schema::hasColumn('mer_merchant_profiles', 'marketer_id'))->toBeTrue()
+        // CACHE_STORE=database, QUEUE_CONNECTION=database and SESSION_DRIVER=database in every
+        // environment file: the framework tables those drivers need must exist after migrate.
+        ->and(Schema::hasTable('cache'))->toBeTrue()
+        ->and(Schema::hasTable('cache_locks'))->toBeTrue()
+        ->and(Schema::hasTable('sessions'))->toBeTrue()
+        ->and(Schema::hasTable('jobs'))->toBeTrue();
 
     expect(Artisan::call('migrate:rollback'))->toBe(0);
 

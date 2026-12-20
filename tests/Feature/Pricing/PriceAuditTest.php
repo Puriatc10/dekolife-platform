@@ -124,3 +124,47 @@ it('records a level removed from the price list as an explicit removal', functio
 
     expect(DB::table('pri_product_prices')->where('product_id', $product->id)->count())->toBe(1);
 });
+
+it('ignores empty optional price tiers instead of failing on blank form rows', function (): void {
+    $product = catalogProduct($this->supplier, prices: [
+        'consumer' => ['amount' => 1_000_000],
+        'store' => ['amount' => 850_000],
+    ]);
+
+    $this->actingAs($this->supplier)
+        ->withSession(['active_role_code' => RoleCode::Supplier->value])
+        ->patch('/supplier/products/'.$product->id, supplierPricePayload($product, [
+            'consumer' => ['amount' => 1_000_000],
+            'store' => ['amount' => null, 'discount_percent' => null],
+            'marketer' => ['amount' => '', 'discount_percent' => ''],
+        ]))
+        ->assertRedirect()
+        ->assertSessionHasNoErrors();
+
+    // The cleared optional level is treated as not set: its old row is removed, no zero row
+    // is written, and the default level stays intact.
+    expect(DB::table('pri_product_prices')->where('product_id', $product->id)->count())->toBe(1)
+        ->and(DB::table('pri_product_prices')->where('product_id', $product->id)->value('role_code'))->toBe('consumer')
+        ->and((int) DB::table('pri_product_prices')->where('product_id', $product->id)->value('amount'))->toBe(1_000_000);
+
+    $levels = priceAuditLevels();
+    expect($levels)->toHaveCount(1)
+        ->and($levels[0]['level'])->toBe('store')
+        ->and($levels[0]['to'])->toBeNull();
+});
+
+it('rejects a non-numeric optional price with a Persian validation error rather than a 500', function (): void {
+    $product = catalogProduct($this->supplier, prices: ['consumer' => ['amount' => 1_000_000]]);
+
+    $response = $this->actingAs($this->supplier)
+        ->withSession(['active_role_code' => RoleCode::Supplier->value])
+        ->patch('/supplier/products/'.$product->id, supplierPricePayload($product, [
+            'consumer' => ['amount' => 1_000_000],
+            'store' => ['amount' => 'abc'],
+        ]));
+
+    $response->assertRedirect()->assertSessionHasErrors('prices.store.amount');
+
+    expect(session('errors')->first('prices.store.amount'))->toContain('مبلغ قیمت');
+    expect(DB::table('pri_product_prices')->where('product_id', $product->id)->count())->toBe(1);
+});

@@ -34,10 +34,10 @@ final class CheckoutController
             'ثبت سفارش فقط برای سطح مصرف‌کننده و فروشگاه در دسترس است.',
         );
 
-        $data = $request->validate([
+        $data = $request->validate(array_merge([
             'quote_hash' => ['required', 'string', 'size:64'],
             'idempotency_key' => ['required', 'string', 'max:128'],
-        ]);
+        ], CheckoutService::deliveryRules()), CheckoutService::deliveryMessages());
 
         try {
             $order = $this->checkout->place(
@@ -45,6 +45,7 @@ final class CheckoutController
                 (string) $data['idempotency_key'],
                 (string) $data['quote_hash'],
                 $request->all(),
+                CheckoutService::deliverySnapshot($data),
             );
         } catch (CommerceException $e) {
             return back()->withErrors(['checkout' => $e->getMessage()])->withInput();

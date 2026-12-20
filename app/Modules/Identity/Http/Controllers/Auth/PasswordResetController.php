@@ -10,6 +10,7 @@ use App\Modules\Identity\Application\OtpService;
 use App\Modules\Identity\Domain\Exceptions\OtpException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -110,9 +111,12 @@ final class PasswordResetController
         ])->save();
 
         // Any session opened with the old password is dropped, otherwise a stolen session
-        // survives the recovery that was supposed to end it.
+        // survives the recovery that was supposed to end it. DatabaseSessionHandler::destroy()
+        // takes a session id, so the handler's own table is filtered by user_id instead.
         if (config('session.driver') === 'database') {
-            $request->session()->getHandler()->destroy($user->getKey());
+            DB::table((string) config('session.table', 'sessions'))
+                ->where('user_id', $user->getKey())
+                ->delete();
         }
 
         $request->session()->forget([self::SESSION_MOBILE, self::SESSION_VERIFIED]);

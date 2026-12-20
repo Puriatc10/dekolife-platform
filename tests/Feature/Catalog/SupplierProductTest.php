@@ -7,6 +7,7 @@ use App\Modules\Catalog\Domain\Models\Product;
 use App\Modules\Identity\Domain\RoleCode;
 use App\Modules\Identity\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 
 uses(RefreshDatabase::class);
 
@@ -132,6 +133,45 @@ it('lets the owner edit and restock its own product', function (): void {
         'reason_code' => 'restock',
         'on_hand_after' => 12,
     ]);
+});
+
+it('rejects an invalid stock value with a Persian error and refuses a correction below reserved without a 500', function (): void {
+    $this->actingAs($this->owner)
+        ->withSession(['active_role_code' => RoleCode::Supplier->value])
+        ->post('/supplier/products/'.$this->product->id.'/stock', [
+            'on_hand' => 'abc',
+            'reason' => 'correction',
+        ])
+        ->assertRedirect()
+        ->assertSessionHasErrors('on_hand');
+
+    expect(session('errors')->first('on_hand'))->toContain('موجودی انبار');
+
+    DB::table('stk_stock_items')->where('product_id', $this->product->id)->update(['reserved' => 3]);
+
+    $this->actingAs($this->owner)
+        ->withSession(['active_role_code' => RoleCode::Supplier->value])
+        ->post('/supplier/products/'.$this->product->id.'/stock', [
+            'on_hand' => 1,
+            'reason' => 'correction',
+        ])
+        ->assertRedirect()
+        ->assertSessionHasErrors('on_hand');
+
+    expect((int) DB::table('stk_stock_items')->where('product_id', $this->product->id)->value('on_hand'))->toBe(4);
+});
+
+it('ignores a blank stock field on the product form instead of zeroing the balance', function (): void {
+    $this->actingAs($this->owner)
+        ->withSession(['active_role_code' => RoleCode::Supplier->value])
+        ->patch('/supplier/products/'.$this->product->id, array_merge(
+            supplierProductPayload($this->product),
+            ['stock' => ''],
+        ))
+        ->assertRedirect()
+        ->assertSessionHasNoErrors();
+
+    expect((int) DB::table('stk_stock_items')->where('product_id', $this->product->id)->value('on_hand'))->toBe(4);
 });
 
 it('denies the supplier panel to a consumer session', function (): void {

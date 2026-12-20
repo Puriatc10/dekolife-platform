@@ -21,8 +21,8 @@
 
     <form method="post" action="{{ route('login.store') }}">
         @csrf
-        <label for="email">ایمیل</label>
-        <input id="email" name="email" type="email" value="{{ old('email') }}" required autofocus>
+        <label for="email">ایمیل یا شمارهٔ موبایل</label>
+        <input id="email" name="email" type="text" value="{{ old('email') }}" autocomplete="username" required autofocus>
 
         <label for="password">گذرواژه</label>
         <input id="password" name="password" type="password" required>
@@ -34,7 +34,11 @@
         <p class="errors">{{ $errors->first() }}</p>
     @endif
 
-    <p class="muted">ورود با پیامک برای مشتریان در همین فاز اضافه می‌شود؛ حساب‌های نمونه با گذرواژهٔ آزمایشی کار می‌کنند.</p>
+    <p class="muted">
+        <a href="{{ route('login.otp') }}">ورود با کد یک‌بارمصرف موبایل</a>
+        — <a href="{{ route('password.request') }}">گذرواژه را فراموش کرده‌اید؟</a>
+    </p>
+    <p class="muted">حساب ندارید؟ <a href="{{ route('register') }}">ثبت‌نام با شمارهٔ موبایل</a></p>
 </main>
 </body>
 </html>

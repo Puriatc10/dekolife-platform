@@ -593,14 +593,14 @@ it('isolates commissions and points across marketers, suppliers, and admin actio
 
     Sanctum::actingAs($freshBuyer, ['identity:read']);
     $q2 = commerceAddToCart($freshBuyer, $product, 1);
-    $res = $this->postJson('/api/v1/checkout', [
+    $res = $this->postJson('/api/v1/checkout', array_merge([
         'idempotency_key' => 'adv-auth-tamper',
         'quote_hash' => $q2['quote_hash'],
         'loyalty_basis_points' => 500,
         'discount_amount' => 500_000,
         'commission_percent' => 50,
         'toman_per_point' => 1,
-    ])->assertCreated();
+    ], commerceDeliveryAddress()))->assertCreated();
 
     expect((int) $res->json('data.loyalty_discount_amount'))->toBe(0)
         ->and((int) $res->json('data.grand_total_amount'))->toBe(1_000_000);

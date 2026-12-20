@@ -68,10 +68,10 @@ it('shows the store price, applies the seeded 5 percent tier, checks out and pay
     expect($quoteMatch[1] ?? null)->not->toBeNull()
         ->and($keyMatch[1] ?? null)->not->toBeNull();
 
-    $checkout = $this->actingAs($this->buyer)->withSession($store)->post('/checkout', [
+    $checkout = $this->actingAs($this->buyer)->withSession($store)->post('/checkout', array_merge([
         'quote_hash' => $quoteMatch[1],
         'idempotency_key' => $keyMatch[1],
-    ]);
+    ], commerceDeliveryAddress()));
 
     $order = Order::query()->firstOrFail();
     $checkout->assertRedirect(route('store.orders.show', $order));
@@ -132,10 +132,10 @@ it('keeps the buyer panels role-scoped and refuses the fake gateway when it is n
     preg_match('/name="quote_hash" value="([a-f0-9]{64})"/', $cart->getContent(), $quoteMatch);
     preg_match('/name="idempotency_key" value="([A-Z0-9]+)"/', $cart->getContent(), $keyMatch);
 
-    $this->actingAs($this->buyer)->withSession(['active_role_code' => 'consumer'])->post('/checkout', [
+    $this->actingAs($this->buyer)->withSession(['active_role_code' => 'consumer'])->post('/checkout', array_merge([
         'quote_hash' => $quoteMatch[1],
         'idempotency_key' => $keyMatch[1],
-    ]);
+    ], commerceDeliveryAddress()));
 
     $order = Order::query()->firstOrFail();
 
