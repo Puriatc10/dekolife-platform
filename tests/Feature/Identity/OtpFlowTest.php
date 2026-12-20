@@ -145,6 +145,45 @@ it('answers the same way for an unknown number and sends nothing', function (): 
     expect($this->sms->messages())->toBeEmpty();
 });
 
+it('drops every database session of the user on reset instead of deleting by session id', function (): void {
+    config(['session.driver' => 'database']);
+
+    $user = User::factory()->create([
+        'mobile' => '09121110011',
+        'email' => 'reset-sessions@dekolife.test',
+        'password' => 'old-password',
+        'must_change_password' => false,
+    ]);
+    $user->assignRole(RoleCode::Consumer);
+
+    $other = User::factory()->create(['must_change_password' => false]);
+
+    $this->post('/password/forgot', ['mobile' => '09121110011'])
+        ->assertRedirect(route('password.reset.verify'));
+
+    $code = codeSentTo($this->sms, '09121110011');
+
+    foreach ([['sess-user-a', $user->id], ['sess-user-b', $user->id], ['sess-other', $other->id]] as [$id, $ownerId]) {
+        DB::table('sessions')->insert([
+            'id' => $id,
+            'user_id' => $ownerId,
+            'payload' => base64_encode('test'),
+            'last_activity' => time(),
+        ]);
+    }
+
+    $this->post('/password/forgot/verify', [
+        'code' => $code,
+        'password' => 'new-password-1',
+        'password_confirmation' => 'new-password-1',
+    ])->assertRedirect(route('login'));
+
+    expect(DB::table('sessions')->where('id', 'sess-user-a')->exists())->toBeFalse()
+        ->and(DB::table('sessions')->where('id', 'sess-user-b')->exists())->toBeFalse()
+        ->and(DB::table('sessions')->where('id', 'sess-other')->exists())->toBeTrue()
+        ->and(Hash::check('new-password-1', $user->fresh()->password))->toBeTrue();
+});
+
 it('changes the mobile only after the code sent to the new number is confirmed', function (): void {
     $user = User::factory()->create([
         'mobile' => '09121110007',
