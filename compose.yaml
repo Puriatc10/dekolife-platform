@@ -10,6 +10,32 @@
 
 name: dekolife
 
+# Source mounts for the PHP containers. The repository root is intentionally NOT mounted
+# whole: `vendor/` stays inside the image (Linux filesystem), because PHP-FPM's opcache
+# timestamp checks and Laravel's debug exception renderer (realpath over the whole Composer
+# class map) walk thousands of files per request — over a Windows/OneDrive bind mount that
+# turns a 1 s request into 6 s and pushes the debug error page past nginx's 60 s timeout (504).
+# Rebuild the image (`bash scripts/dev-up.sh` or `docker compose up -d --build`) after changing
+# composer.json/composer.lock so the in-image vendor matches.
+x-app-volumes: &app-volumes
+  - ./.env:/var/www/html/.env
+  - ./.env.example:/var/www/html/.env.example
+  - ./app:/var/www/html/app
+  - ./artisan:/var/www/html/artisan
+  - ./bootstrap:/var/www/html/bootstrap
+  - ./config:/var/www/html/config
+  - ./database:/var/www/html/database
+  - ./public:/var/www/html/public
+  - ./resources:/var/www/html/resources
+  - ./routes:/var/www/html/routes
+  - ./storage:/var/www/html/storage
+  - ./tests:/var/www/html/tests
+  - ./composer.json:/var/www/html/composer.json
+  - ./composer.lock:/var/www/html/composer.lock
+  - ./phpunit.xml:/var/www/html/phpunit.xml
+  - ./phpstan.neon:/var/www/html/phpstan.neon
+  - ./pint.json:/var/www/html/pint.json
+
 services:
   app:
     build:
@@ -24,8 +50,7 @@ services:
     image: dekolife/app:local
     restart: unless-stopped
     working_dir: /var/www/html
-    volumes:
-      - ./:/var/www/html
+    volumes: *app-volumes
     environment:
       APP_ENV: local
       APP_DEBUG: "true"
@@ -55,8 +80,7 @@ services:
     image: dekolife/app:local
     restart: unless-stopped
     working_dir: /var/www/html
-    volumes:
-      - ./:/var/www/html
+    volumes: *app-volumes
     command: ["php", "artisan", "queue:work", "--tries=3", "--timeout=120", "--sleep=1"]
     environment:
       APP_ENV: local
