@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light" />
+    <title>دکولایف — بدون اتصال</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --brand: #2563eb;
+        --text: #111827;
+        --muted: #6b7280;
+        --bg: #f7f7f8;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        min-height: 100%;
+        background: var(--bg);
+        color: var(--text);
+        font-family: Tahoma, "Segoe UI", system-ui, -apple-system, sans-serif;
+      }
+      body {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: calc(24px + env(safe-area-inset-top)) calc(24px + env(safe-area-inset-right))
+          calc(24px + env(safe-area-inset-bottom)) calc(24px + env(safe-area-inset-left));
+      }
+      main {
+        width: 100%;
+        max-width: 22rem;
+        text-align: center;
+      }
+      .icon {
+        width: 88px;
+        height: 88px;
+        border-radius: 24px;
+        display: block;
+        margin: 0 auto 1.5rem;
+        box-shadow: 0 10px 30px rgba(37, 99, 235, 0.25);
+      }
+      h1 {
+        margin: 0 0 0.625rem;
+        font-size: 1.25rem;
+        font-weight: 700;
+      }
+      p {
+        margin: 0 0 1.5rem;
+        color: var(--muted);
+        line-height: 1.9;
+        font-size: 0.95rem;
+      }
+      button {
+        appearance: none;
+        border: 0;
+        border-radius: 0.875rem;
+        background: var(--brand);
+        color: #fff;
+        font: inherit;
+        font-weight: 700;
+        padding: 0.875rem 1.75rem;
+        cursor: pointer;
+        min-width: 9rem;
+      }
+      button:active {
+        transform: scale(0.98);
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <img class="icon" src="icons/icon-192.png" alt="دکولایف" width="88" height="88" />
+      <h1>اتصال اینترنت برقرار نیست</h1>
+      <p>
+        برای دریافت قیمت‌ها و ثبت سفارش به اینترنت نیاز است. اتصال خود را بررسی کنید و دوباره
+        تلاش کنید.
+      </p>
+      <button id="retry" type="button">تلاش دوباره</button>
+    </main>
+    <script>
+      (function () {
+        var button = document.getElementById('retry');
+        function retry() {
+          // MainActivity injects window.__DEKOLIFE_APP_URL__ when serving this page.
+          var target = window.__DEKOLIFE_APP_URL__;
+          if (target) {
+            window.location.replace(target);
+          } else {
+            window.location.reload();
+          }
+        }
+        button.addEventListener('click', retry);
+        window.addEventListener('online', function () {
+          // Reconnect automatically once the device regains connectivity.
+          setTimeout(retry, 400);
+        });
+      })();
+    </script>
+  </body>
+</html>

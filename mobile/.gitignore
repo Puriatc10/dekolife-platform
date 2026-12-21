@@ -1,0 +1,28 @@
+node_modules/
+npm-debug.log*
+
+# Android build output and local machine files
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/capacitor-cordova-android-plugins/
+android/app/src/main/assets/public/
+android/app/src/main/assets/capacitor.config.json
+android/app/src/main/assets/capacitor.plugins.json
+android/app/src/test/java/
+*.apk
+*.aab
+
+# Signing material and Firebase config must never be committed
+*.jks
+*.keystore
+*.p12
+keystore.properties
+signing.properties
+android/app/google-services.json
+google-services.json
+
+# Local environment overrides
+.env
+.env.*
