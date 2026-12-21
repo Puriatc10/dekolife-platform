@@ -50,7 +50,7 @@ final class CartQuote
      */
     public function build(Cart $cart, RoleCode $level): array
     {
-        $cart->loadMissing(['items.product', 'items.variant', 'items.seller']);
+        $cart->loadMissing(['items.product.media', 'items.variant', 'items.seller']);
 
         $resolved = $this->prices->forMany(
             $cart->items->map(static fn ($item): Product => $item->product)->unique('id')->values(),
@@ -70,6 +70,9 @@ final class CartQuote
 
             $subtotal = $subtotal->add($lineSubtotal);
 
+            $cover = $item->product->relationLoaded('media') ? $item->product->primaryImage() : null;
+            $coverSize = $cover === null ? [64, 64] : $cover->dimensions(64);
+
             $lines[] = [
                 'cart_item_id' => (int) $item->getKey(),
                 'product_id' => (int) $item->product_id,
@@ -84,6 +87,12 @@ final class CartQuote
                 'price_role_code' => $price === null ? $level->value : $price->level->value,
                 'is_price_fallback' => $price === null ? false : $price->fallback,
                 'product_title' => (string) $item->product->name,
+                'cover_image' => $cover === null ? null : [
+                    'url' => $cover->thumbUrl(),
+                    'alt' => (string) ($cover->alt ?? $item->product->name),
+                    'width' => $coverSize[0],
+                    'height' => $coverSize[1],
+                ],
                 'variant_title' => $item->variant === null ? null : $item->variant->title,
                 'sku' => (string) ($item->variant === null ? $item->product->sku : $item->variant->sku),
             ];

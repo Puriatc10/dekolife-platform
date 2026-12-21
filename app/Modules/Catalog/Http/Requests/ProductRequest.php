@@ -5,16 +5,24 @@ declare(strict_types=1);
 namespace App\Modules\Catalog\Http\Requests;
 
 use App\Modules\Catalog\Domain\Models\Product;
+use App\Modules\Catalog\Http\Rules\SecureImage;
+use App\Modules\Catalog\Http\Rules\VideoUrl;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 /**
  * The product form, as submitted by a supplier (پیوست ۷ بند ۴).
  *
+ * Images are uploaded files (`images[]`, jpeg/png/webp only — validated server-side by
+ * SecureImage and re-encoded by ProductImageService); videos are https links on Aparat or
+ * YouTube (`videos[n][url]`). Existing image rows are edited by id under `existing_images`.
+ *
  * Shape of the payload (all rows are repeatable and skipped when empty by ProductService):
  *
+ *   images[]                        file upload (create form; edit uploads through the media endpoint)
+ *   videos[n][id|url|poster_url|alt]
+ *   existing_images[id][alt|sort_order] + cover_media_id
  *   prices[role_code][amount|discount_percent]
- *   media[n][type|url|poster_url|alt]
  *   specs[n][label|value]
  *   attributes[attribute_code] = value
  *   stock = integer            (product-level on-hand)
@@ -54,11 +62,19 @@ class ProductRequest extends FormRequest
             'prices.*.amount' => ['nullable', 'integer', 'min:0'],
             'prices.*.discount_percent' => ['nullable', 'integer', 'between:0,90'],
 
-            'media' => ['array', 'max:12'],
-            'media.*.type' => ['nullable', Rule::in(['image', 'video'])],
-            'media.*.url' => ['nullable', 'string', 'max:500'],
-            'media.*.poster_url' => ['nullable', 'string', 'max:500'],
-            'media.*.alt' => ['nullable', 'string', 'max:200'],
+            'images' => ['array', 'max:10'],
+            'images.*' => ['bail', 'file', 'max:5120', new SecureImage],
+
+            'videos' => ['array', 'max:10'],
+            'videos.*.id' => ['nullable', 'integer'],
+            'videos.*.url' => ['nullable', 'string', 'max:500', new VideoUrl],
+            'videos.*.poster_url' => ['nullable', 'string', 'max:500', 'url:https'],
+            'videos.*.alt' => ['nullable', 'string', 'max:200'],
+
+            'existing_images' => ['array', 'max:10'],
+            'existing_images.*.alt' => ['nullable', 'string', 'max:200'],
+            'existing_images.*.sort_order' => ['nullable', 'integer', 'min:0', 'max:9999'],
+            'cover_media_id' => ['nullable', 'integer', 'min:1'],
 
             'specs' => ['array', 'max:30'],
             'specs.*.label' => ['nullable', 'string', 'max:120'],
@@ -93,7 +109,13 @@ class ProductRequest extends FormRequest
             'variants.*.on_hand.min' => 'موجودی تنوع نمی‌تواند منفی شود.',
             'sku.unique' => 'این کد کالا قبلاً ثبت شده است.',
             'category_id.required' => 'دسته‌بندی محصول را انتخاب کنید.',
-            'media.max' => 'حداکثر ۱۲ فایل رسانه مجاز است.',
+            'images.max' => 'حداکثر ۱۰ تصویر برای هر محصول مجاز است.',
+            'images.*.uploaded' => 'بارگذاری تصویر ناموفق بود؛ حجم هر تصویر حداکثر ۵ مگابایت است.',
+            'images.*.file' => 'فایل تصویر نامعتبر است.',
+            'images.*.max' => 'حجم هر تصویر حداکثر ۵ مگابایت است.',
+            'videos.max' => 'حداکثر ۱۰ ویدئو برای هر محصول مجاز است.',
+            'videos.*.poster_url.url' => 'نشانی پوستر ویدئو باید یک آدرس https معتبر باشد.',
+            'cover_media_id.integer' => 'تصویر کاور انتخاب‌شده نامعتبر است.',
         ];
     }
 }

@@ -50,15 +50,34 @@
                             @foreach ($quote['lines'] as $line)
                                 <tr>
                                     <td>
-                                        <div class="font-semibold text-neutral-900">{{ $line['product_title'] }}</div>
-                                        @if ($line['variant_title'])
-                                            <div class="mt-0.5 text-xs text-neutral-600">{{ $line['variant_title'] }}</div>
-                                        @endif
-                                        @if ($line['price_missing'])
-                                            <div class="mt-1 text-xs font-semibold text-[var(--color-danger-text)]">قیمت این سطح ثبت نشده است.</div>
-                                        @elseif ($line['is_price_fallback'])
-                                            <div class="mt-1 text-xs text-neutral-600">قیمت اختصاصی این سطح ثبت نشده؛ قیمت پیش‌فرض نمایش داده می‌شود.</div>
-                                        @endif
+                                        <div class="flex items-center gap-3">
+                                            @if (! empty($line['cover_image']))
+                                                <img
+                                                    src="{{ $line['cover_image']['url'] }}"
+                                                    alt="{{ $line['cover_image']['alt'] }}"
+                                                    width="{{ $line['cover_image']['width'] }}"
+                                                    height="{{ $line['cover_image']['height'] }}"
+                                                    loading="lazy"
+                                                    decoding="async"
+                                                    class="h-12 w-12 shrink-0 rounded-lg border border-neutral-200 object-cover"
+                                                >
+                                            @else
+                                                <span class="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-neutral-100 text-neutral-400" aria-hidden="true">
+                                                    <x-ui.icon name="package" :size="20" />
+                                                </span>
+                                            @endif
+                                            <div class="min-w-0">
+                                                <div class="font-semibold text-neutral-900">{{ $line['product_title'] }}</div>
+                                                @if ($line['variant_title'])
+                                                    <div class="mt-0.5 text-xs text-neutral-600">{{ $line['variant_title'] }}</div>
+                                                @endif
+                                                @if ($line['price_missing'])
+                                                    <div class="mt-1 text-xs font-semibold text-[var(--color-danger-text)]">قیمت این سطح ثبت نشده است.</div>
+                                                @elseif ($line['is_price_fallback'])
+                                                    <div class="mt-1 text-xs text-neutral-600">قیمت اختصاصی این سطح ثبت نشده؛ قیمت پیش‌فرض نمایش داده می‌شود.</div>
+                                                @endif
+                                            </div>
+                                        </div>
                                     </td>
                                     <td><span class="numeric-ltr text-xs text-neutral-700">{{ $line['sku'] }}</span></td>
                                     <td class="dk-num">
@@ -94,16 +113,33 @@
                         @foreach ($quote['lines'] as $line)
                             <div class="dk-card space-y-3 p-4">
                                 <div class="flex items-start justify-between gap-2">
-                                    <div class="min-w-0">
-                                        <h2 class="m-0 text-sm font-bold text-neutral-900">{{ $line['product_title'] }}</h2>
-                                        @if ($line['variant_title'])
-                                            <p class="m-0 mt-0.5 text-xs text-neutral-600">{{ $line['variant_title'] }}</p>
+                                    <div class="flex min-w-0 items-start gap-3">
+                                        @if (! empty($line['cover_image']))
+                                            <img
+                                                src="{{ $line['cover_image']['url'] }}"
+                                                alt="{{ $line['cover_image']['alt'] }}"
+                                                width="{{ $line['cover_image']['width'] }}"
+                                                height="{{ $line['cover_image']['height'] }}"
+                                                loading="lazy"
+                                                decoding="async"
+                                                class="h-12 w-12 shrink-0 rounded-lg border border-neutral-200 object-cover"
+                                            >
+                                        @else
+                                            <span class="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-neutral-100 text-neutral-400" aria-hidden="true">
+                                                <x-ui.icon name="package" :size="20" />
+                                            </span>
                                         @endif
-                                        <p class="m-0 mt-1 text-xs text-neutral-600">
-                                            کد: <span class="numeric-ltr">{{ $line['sku'] }}</span>
-                                            <span class="mx-1">·</span>
-                                            موجودی: <span class="tabular-nums">{{ \App\Shared\PersianFormat::number((int) ($line['available'] ?? 0)) }}</span> عدد
-                                        </p>
+                                        <div class="min-w-0">
+                                            <h2 class="m-0 text-sm font-bold text-neutral-900">{{ $line['product_title'] }}</h2>
+                                            @if ($line['variant_title'])
+                                                <p class="m-0 mt-0.5 text-xs text-neutral-600">{{ $line['variant_title'] }}</p>
+                                            @endif
+                                            <p class="m-0 mt-1 text-xs text-neutral-600">
+                                                کد: <span class="numeric-ltr">{{ $line['sku'] }}</span>
+                                                <span class="mx-1">·</span>
+                                                موجودی: <span class="tabular-nums">{{ \App\Shared\PersianFormat::number((int) ($line['available'] ?? 0)) }}</span> عدد
+                                            </p>
+                                        </div>
                                     </div>
                                     <form method="post" action="{{ route('cart.items.destroy', $line['cart_item_id']) }}">
                                         @csrf

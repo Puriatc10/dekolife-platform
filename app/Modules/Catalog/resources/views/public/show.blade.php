@@ -1,7 +1,9 @@
 <x-layouts.storefront :title="$product->name">
     @php
         $images = $product->media;
-        $firstImage = $images->firstWhere('type', 'image');
+        $firstImage = $product->primaryImage();
+        [$mainWidth, $mainHeight] = $firstImage ? $firstImage->dimensions(600) : [600, 600];
+        $galleryItems = $images->reject(fn ($media) => $firstImage !== null && $media->id === $firstImage->id)->values();
         $hasDiscount = $price !== null && $price->isDiscounted();
         $canCompare = count($compareIds) < 5 || in_array($product->id, $compareIds, true);
         $compareUrl = route('catalog.compare', ['ids' => array_values(array_unique(array_merge($compareIds, [$product->id])))]);
@@ -30,7 +32,15 @@
                 <div class="dk-card overflow-hidden p-3">
                     @if ($firstImage)
                         <div class="aspect-square overflow-hidden rounded-xl bg-neutral-100">
-                            <img src="{{ $firstImage->url }}" alt="{{ $firstImage->alt ?? $product->name }}" class="h-full w-full object-cover" width="600" height="600">
+                            <img
+                                src="{{ $firstImage->mediumUrl() }}"
+                                alt="{{ $firstImage->alt ?? $product->name }}"
+                                loading="lazy"
+                                decoding="async"
+                                width="{{ $mainWidth }}"
+                                height="{{ $mainHeight }}"
+                                class="h-full w-full object-cover"
+                            >
                         </div>
                     @else
                         <div class="flex aspect-square items-center justify-center rounded-xl bg-neutral-100 text-neutral-400">
@@ -38,15 +48,24 @@
                         </div>
                     @endif
 
-                    @if ($images->count() > 1)
+                    @if ($galleryItems->isNotEmpty())
                         <div class="mt-3 grid grid-cols-3 gap-2">
-                            @foreach ($images->skip(1) as $media)
+                            @foreach ($galleryItems as $media)
                                 @if ($media->isVideo())
                                     <video controls poster="{{ $media->poster_url }}" preload="none" class="col-span-3 w-full rounded-xl bg-neutral-100">
                                         <source src="{{ $media->url }}">
                                     </video>
                                 @else
-                                    <img src="{{ $media->url }}" alt="{{ $media->alt ?? $product->name }}" loading="lazy" class="aspect-square w-full rounded-lg border border-neutral-200 object-cover">
+                                    @php([$thumbWidth, $thumbHeight] = $media->dimensions(320))
+                                    <img
+                                        src="{{ $media->thumbUrl() }}"
+                                        alt="{{ $media->alt ?? $product->name }}"
+                                        loading="lazy"
+                                        decoding="async"
+                                        width="{{ $thumbWidth }}"
+                                        height="{{ $thumbHeight }}"
+                                        class="aspect-square w-full rounded-lg border border-neutral-200 object-cover"
+                                    >
                                 @endif
                             @endforeach
                         </div>

@@ -1,7 +1,9 @@
 <x-layouts.panel :title="'زیرسفارش '.$subOrder->sub_order_number" panel="supplier">
-    @php($order = $subOrder->order)
-    @php($buyer = $order?->buyer)
-    @php($address = $order?->address_snapshot_json)
+    @php
+        $order = $subOrder->order;
+        $buyer = $order?->buyer;
+        $address = $order?->address_snapshot_json;
+    @endphp
 
     <div class="space-y-5">
         <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
@@ -37,8 +39,31 @@
                 </thead>
                 <tbody>
                 @forelse ($subOrder->items as $item)
+                    @php
+                        $itemCover = $item->product?->relationLoaded('media') ? $item->product->primaryImage() : null;
+                        [$itemCoverWidth, $itemCoverHeight] = $itemCover ? $itemCover->dimensions(48) : [48, 48];
+                    @endphp
                     <tr>
-                        <td class="font-semibold text-neutral-900">{{ $item->product_title_snapshot }}</td>
+                        <td class="font-semibold text-neutral-900">
+                            <div class="flex items-center gap-2.5">
+                                @if ($itemCover)
+                                    <img
+                                        src="{{ $itemCover->thumbUrl() }}"
+                                        alt="{{ $itemCover->alt ?? $item->product_title_snapshot }}"
+                                        width="{{ $itemCoverWidth }}"
+                                        height="{{ $itemCoverHeight }}"
+                                        loading="lazy"
+                                        decoding="async"
+                                        class="h-10 w-10 shrink-0 rounded-lg border border-neutral-200 object-cover"
+                                    >
+                                @else
+                                    <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-neutral-100 text-neutral-400" aria-hidden="true">
+                                        <x-ui.icon name="package" :size="16" />
+                                    </span>
+                                @endif
+                                <span>{{ $item->product_title_snapshot }}</span>
+                            </div>
+                        </td>
                         <td class="text-neutral-600">{{ $item->variant_title_snapshot ?: '—' }}</td>
                         <td><span class="numeric-ltr text-xs">{{ $item->sku_snapshot }}</span></td>
                         <td class="dk-num">{{ \App\Shared\PersianFormat::number((int) $item->quantity) }}</td>

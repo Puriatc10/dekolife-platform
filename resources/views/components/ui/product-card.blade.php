@@ -7,7 +7,8 @@
 ])
 
 @php
-    $image = $product->relationLoaded('media') ? $product->media->firstWhere('type', 'image') : null;
+    $image = $product->relationLoaded('media') ? $product->primaryImage() : null;
+    [$imageWidth, $imageHeight] = $image ? $image->dimensions(320) : [320, 320];
     $hasDiscount = $price !== null && $price->isDiscounted();
     $headingTag = in_array($titleTag, ['h2', 'h3', 'h4'], true) ? $titleTag : 'h3';
 @endphp
@@ -15,7 +16,14 @@
 <article {{ $attributes->merge(['class' => 'dk-product-card']) }}>
     <a class="dk-product-thumb" href="{{ route('catalog.product', $product->slug) }}">
         @if ($image)
-            <img src="{{ $image->url }}" alt="{{ $image->alt ?? $product->name }}" loading="eager" width="320" height="320">
+            <img
+                src="{{ $image->thumbUrl() }}"
+                alt="{{ $image->alt ?? $product->name }}"
+                loading="lazy"
+                decoding="async"
+                width="{{ $imageWidth }}"
+                height="{{ $imageHeight }}"
+            >
         @else
             <div class="flex h-full w-full items-center justify-center text-neutral-400">
                 <x-ui.icon name="package" :size="36" />

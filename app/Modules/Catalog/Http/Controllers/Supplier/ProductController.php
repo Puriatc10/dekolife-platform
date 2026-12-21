@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Catalog\Http\Controllers\Supplier;
 
+use App\Modules\Catalog\Application\ProductImageService;
 use App\Modules\Catalog\Application\ProductService;
 use App\Modules\Catalog\Domain\Models\Brand;
 use App\Modules\Catalog\Domain\Models\Category;
@@ -14,6 +15,8 @@ use App\Modules\Pricing\Application\PriceResolver;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Validation\ValidationException;
 
 /**
  * The supplier's own products (پیوست ۱۱ بند ۱: «پنل مستقل هر تولیدکننده ... مدیریت موجودی،
@@ -29,6 +32,7 @@ final class ProductController
         private readonly ProductService $products,
         private readonly PriceResolver $prices,
         private readonly StockService $stock,
+        private readonly ProductImageService $images,
     ) {}
 
     public function index(Request $request): View
@@ -71,11 +75,30 @@ final class ProductController
 
     public function store(ProductRequest $request): RedirectResponse
     {
+        $files = array_values((array) $request->file('images', []));
+        $this->assertUploadsValid($files);
+
         $product = $this->products->create($request->user(), $request->validated());
+
+        if ($files !== []) {
+            $this->images->storeMany($product, $files);
+        }
 
         return redirect()
             ->route('supplier.products.edit', $product)
             ->with('status', 'محصول ثبت شد.');
+    }
+
+    /** @param  array<int, UploadedFile>  $files */
+    private function assertUploadsValid(array $files): void
+    {
+        foreach ($files as $index => $file) {
+            $error = $this->images->validationError($file);
+
+            if ($error !== null) {
+                throw ValidationException::withMessages(['images.'.$index => $error]);
+            }
+        }
     }
 
     public function edit(Request $request, Product $product): View

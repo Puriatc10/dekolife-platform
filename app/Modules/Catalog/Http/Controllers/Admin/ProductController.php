@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Catalog\Http\Controllers\Admin;
 
 use App\Models\User;
+use App\Modules\Catalog\Application\ProductImageService;
 use App\Modules\Catalog\Application\ProductService;
 use App\Modules\Catalog\Domain\Models\Brand;
 use App\Modules\Catalog\Domain\Models\Category;
@@ -17,6 +18,7 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Full catalog management (REQ-CAT-003/005, پیوست ۷ بند ۴): the admin sees every product, may
@@ -29,6 +31,7 @@ final class ProductController
         private readonly ProductService $products,
         private readonly PriceResolver $prices,
         private readonly StockService $stock,
+        private readonly ProductImageService $images,
     ) {}
 
     public function index(Request $request): View
@@ -81,7 +84,21 @@ final class ProductController
         $data = $request->validated();
         $supplier = User::query()->findOrFail((int) $data['supplier_id']);
 
+        $files = array_values((array) $request->file('images', []));
+
+        foreach ($files as $index => $file) {
+            $error = $this->images->validationError($file);
+
+            if ($error !== null) {
+                throw ValidationException::withMessages(['images.'.$index => $error]);
+            }
+        }
+
         $product = $this->products->create($supplier, $data);
+
+        if ($files !== []) {
+            $this->images->storeMany($product, $files);
+        }
 
         return redirect()
             ->route('admin.catalog.products.edit', $product)
