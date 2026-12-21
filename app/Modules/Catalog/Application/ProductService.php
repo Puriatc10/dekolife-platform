@@ -40,6 +40,7 @@ final class ProductService
         private readonly PriceWriter $prices,
         private readonly StockService $stock,
         private readonly AuditLogger $audit,
+        private readonly ProductImageService $images,
     ) {}
 
     /**
@@ -108,7 +109,25 @@ final class ProductService
             $product->save();
 
             $this->syncAttributes($product, $category, (array) ($data['attributes'] ?? []));
-            $this->syncMedia($product, (array) ($data['media'] ?? []));
+
+            // `media` is the internal/seeder URL path (demo images); the form sends `videos`
+            // for links and `existing_images`/`cover_media_id` for uploaded image metadata.
+            if (array_key_exists('media', $data)) {
+                $this->syncMedia($product, (array) $data['media']);
+            }
+
+            if (array_key_exists('videos', $data)) {
+                $this->syncVideos($product, array_values((array) $data['videos']));
+            }
+
+            if (array_key_exists('existing_images', $data) || array_key_exists('cover_media_id', $data)) {
+                $this->images->syncMetadata(
+                    $product,
+                    (array) ($data['existing_images'] ?? []),
+                    $data['cover_media_id'] ?? null,
+                );
+            }
+
             $this->syncSpecs($product, (array) ($data['specs'] ?? []));
 
             if (array_key_exists('prices', $data)) {
@@ -230,7 +249,13 @@ final class ProductService
         return null;
     }
 
-    /** @param  array<int, array<string, mixed>>  $items */
+    /**
+     * Internal URL-media path (DemoSeeder): URL-pointing rows only. Uploaded images carry a
+     * storage `path` and are owned by ProductImageService, so they are deliberately left
+     * untouched here.
+     *
+     * @param  array<int, array<string, mixed>>  $items
+     */
     private function syncMedia(Product $product, array $items): void
     {
         $rows = [];
@@ -263,7 +288,38 @@ final class ProductService
             ];
         }
 
-        $product->media()->delete();
+        $product->media()->whereNull('path')->delete();
+        $product->media()->createMany($rows);
+    }
+
+    /**
+     * Video links (Aparat/YouTube, validated as https in the request). The form owns the
+     * whole video list: rows not submitted are removed.
+     *
+     * @param  array<int, array<string, mixed>>  $items
+     */
+    private function syncVideos(Product $product, array $items): void
+    {
+        $rows = [];
+        $order = 100;
+
+        foreach ($items as $item) {
+            $url = trim((string) ($item['url'] ?? ''));
+
+            if ($url === '') {
+                continue;
+            }
+
+            $rows[] = [
+                'type' => ProductMedia::TYPE_VIDEO,
+                'url' => $url,
+                'poster_url' => trim((string) ($item['poster_url'] ?? '')) ?: null,
+                'alt' => Str::limit(trim((string) ($item['alt'] ?? '')), 200, '') ?: null,
+                'sort_order' => $order++,
+            ];
+        }
+
+        $product->media()->where('type', ProductMedia::TYPE_VIDEO)->delete();
         $product->media()->createMany($rows);
     }
 

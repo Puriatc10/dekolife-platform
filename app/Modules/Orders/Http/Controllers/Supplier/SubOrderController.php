@@ -50,7 +50,7 @@ final class SubOrderController
         $model = SubOrder::query()
             ->whereKey($subOrder)
             ->where('seller_user_id', $supplier->getKey())
-            ->with(['items', 'order.buyer'])
+            ->with(['items.product.media', 'order.buyer'])
             ->firstOrFail();
 
         return view('orders::supplier.sub-orders.show', [

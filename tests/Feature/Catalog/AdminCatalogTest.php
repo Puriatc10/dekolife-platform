@@ -102,7 +102,7 @@ it('persists the product payload in every table', function (): void {
         'status' => Product::STATUS_PUBLISHED,
         'prices' => ['consumer' => ['amount' => 900_000], 'store' => ['amount' => 800_000]],
         'attributes' => ['thickness' => '8'],
-        'media' => [['type' => 'image', 'url' => 'https://cdn.example.test/admin-2.jpg']],
+        'videos' => [['url' => 'https://www.aparat.com/v/admin-demo']],
         'specs' => [['label' => 'جنس', 'value' => 'PVC']],
         'stock' => 11,
     ])->assertRedirect();

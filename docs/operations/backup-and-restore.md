@@ -17,6 +17,13 @@
 | Configuration and secrets | **not** in backups | — | secrets live in the deployment environment; a backup must never contain `.env` |
 | Redis | not used in v1 | — | `docs/canonical-context.md` §2 pins the database queue driver |
 
+**Product gallery uploads — include explicitly:** the files live under
+`storage/app/public/products/<product-id>/` (three re-encoded renditions per image: full,
+`-medium`, `-thumb`). Back up the whole of `shared/storage/app/public` (or the compose
+volume `uploads-data`) with the database dump, or the `cat_product_media` paths restore
+against missing files. In compose the path is the named volume `uploads-data`; in
+production it is `shared/storage/app/public`. See `docs/deploy.md` for the tarball command.
+
 **Honest scope statement:** the contract mandates *database* backup (`پیوست ۱` بند ۹). File backup is an engineering addition we make because a restored database that points at missing invoice PDFs is not a working system. It is documented here so the client's team can keep both jobs alive after handover.
 
 ---

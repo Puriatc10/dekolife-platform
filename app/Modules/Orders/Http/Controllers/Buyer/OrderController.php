@@ -48,7 +48,7 @@ final class OrderController
         $model = Order::query()
             ->whereKey($order)
             ->where('buyer_user_id', $buyer->getKey())
-            ->with(['subOrders.items'])
+            ->with(['subOrders.items.product.media'])
             ->firstOrFail();
 
         return view('orders::buyer.orders.show', [

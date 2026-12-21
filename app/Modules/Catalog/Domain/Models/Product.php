@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Catalog\Domain\Models;
 
 use App\Models\User;
+use App\Modules\Catalog\Application\ProductImageService;
 use App\Shared\PersianText;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -89,6 +90,12 @@ final class Product extends Model
                 (string) ($product->sku ?? ''),
             ])));
         });
+
+        // A hard delete (never the archive path, which keeps the files for an un-archive)
+        // must not leave the gallery files behind on disk.
+        self::deleting(static function (Product $product): void {
+            app(ProductImageService::class)->deleteFilesForProduct($product);
+        });
     }
 
     /** @return BelongsTo<User, $this> */
@@ -152,9 +159,11 @@ final class Product extends Model
         return $this->supplier_id === $user->getKey();
     }
 
-    /** Primary image first, then the rest in order — what the listing card shows. */
+    /** The chosen cover image first, then the rest in order — what the listing card shows. */
     public function primaryImage(): ?ProductMedia
     {
-        return $this->media->firstWhere('type', ProductMedia::TYPE_IMAGE);
+        $images = $this->media->where('type', ProductMedia::TYPE_IMAGE);
+
+        return $images->firstWhere('is_cover', true) ?? $images->first();
     }
 }

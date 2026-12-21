@@ -53,11 +53,16 @@ FROM ${PHP_IMAGE} AS runtime
 
 ENV APACHE_DOCUMENT_ROOT=/var/www/html/public
 
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends \
+# Port 80 to deb.debian.org is filtered on some build hosts; HTTPS (443) works. Use HTTPS
+# sources so the image builds both in CI and on those hosts.
+RUN sed -i 's|http://deb.debian.org|https://deb.debian.org|g' \
+        /etc/apt/sources.list /etc/apt/sources.list.d/*.sources /etc/apt/sources.list.d/*.list 2>/dev/null || true
+
+RUN apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=30 update \
+    && apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=30 install -y --no-install-recommends \
         libicu-dev libzip-dev libpng-dev libjpeg62-turbo-dev libfreetype6-dev \
-        libonig-dev libxml2-dev unzip git \
-    && docker-php-ext-configure gd --with-freetype --with-jpeg \
+        libwebp-dev libonig-dev libxml2-dev unzip git \
+    && docker-php-ext-configure gd --with-freetype --with-jpeg --with-webp \
     && docker-php-ext-install -j"$(nproc)" pdo_mysql bcmath intl zip gd exif pcntl opcache \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
@@ -74,8 +79,10 @@ COPY --from=vendor /app /var/www/html
 COPY --from=assets /app/public/build /var/www/html/public/build
 
 RUN mkdir -p storage/framework/{cache/data,sessions,views} storage/logs bootstrap/cache \
+    storage/app/public/products \
     && chown -R www-data:www-data storage bootstrap/cache \
-    && chmod -R ug+rwX storage bootstrap/cache
+    && chmod -R ug+rwX storage bootstrap/cache \
+    && printf 'Require all denied\n' > storage/app/public/.htaccess
 
 COPY docker/php/entrypoint.sh /usr/local/bin/entrypoint
 RUN chmod +x /usr/local/bin/entrypoint

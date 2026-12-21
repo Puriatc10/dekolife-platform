@@ -139,7 +139,16 @@ server {
         fastcgi_read_timeout 60s;
     }
 
-    location ~* ^/(storage|uploads)/.*\.php$ { deny all; }
+    # Uploads are data, never code: `^~` short-circuits the `\.php$` FastCGI block above,
+    # so nothing under /storage/ is executed (matches docker/nginx/default.conf).
+    location ^~ /storage/ {
+        location ~* \.(?:php|phtml|phar|php[0-9]+)$ { return 404; }
+        expires 30d;
+        access_log off;
+        add_header Cache-Control "public, immutable";
+        add_header X-Content-Type-Options nosniff always;
+        try_files $uri =404;
+    }
     location ~ /\.(?!well-known) { deny all; }
 
     location ~* \.(jpg|jpeg|png|webp|css|js|woff2)$ {
