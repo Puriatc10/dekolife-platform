@@ -43,3 +43,12 @@ Thumbs.db
 **/.impeccable/live/previews/
 **/.impeccable/live/annotations/
 **/.impeccable/live/cache/
+
+# Android signing material and Firebase config (never commit; see docs/android.md)
+*.jks
+*.keystore
+*.p12
+google-services.json
+mobile/android/local.properties
+mobile/android/app/google-services.json
+mobile/android/keystore.properties
